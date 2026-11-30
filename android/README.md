@@ -34,7 +34,7 @@ then add up to 50 stations and save the music settings. Radio and weekday radio
 sources work without Plex; live radio has no Like or Skip. Older firmware hides
 this section. Plex mix builders and smart playlists still require Plex.
 
-Build and validate with Java 17 and the Android SDK:
+Build and validate with Java 21 and the Android SDK:
 
 ```sh
 ANDROID_HOME="$HOME/Android/Sdk" ./android/gradlew --no-daemon -p android testDebugUnitTest lintDebug assembleDebug
