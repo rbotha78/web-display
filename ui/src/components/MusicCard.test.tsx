@@ -162,9 +162,15 @@ test("creates a Plex smart playlist matching all selected filters without changi
   fireEvent.change(screen.getByLabelText("Album decade"), { target: { value: "1990" } });
   fireEvent.change(screen.getByLabelText("Track genre"), { target: { value: "101" } });
   fireEvent.change(screen.getByLabelText("Track mood"), { target: { value: "201" } });
+  fireEvent.change(screen.getByLabelText("Plex rating"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText("Times heard"), { target: { value: "lte" } });
+  fireEvent.change(screen.getByLabelText("Number of times heard"), { target: { value: "3" } });
   fireEvent.click(screen.getByText("Preview matching tracks"));
   await screen.findByText("12 tracks match all selected criteria.");
-  const criteria = { library: "3", decade: "1990", genre: "101", mood: "201" };
+  const criteria = {
+    library: "3", decade: "1990", genre: "101", mood: "201", rating: "4",
+    play_comparison: "lte", play_count: "3",
+  };
   expect(preview).toHaveBeenCalledWith(criteria);
   fireEvent.click(screen.getByText("Create playlist in Plex"));
   await screen.findByRole("option", { name: "Playlists: 90s Energy (smart playlist)" });
@@ -205,9 +211,61 @@ test("clears smart rules on library changes, handles empty choices and reports c
   fireEvent.change(screen.getByLabelText("Album decade"), { target: { value: "2000" } });
   fireEvent.click(screen.getByText("Create playlist in Plex"));
   await waitFor(() => expect(fail).toHaveBeenCalledWith(expect.objectContaining({ message: "Plex denied playlist creation" })));
-  expect(create).toHaveBeenCalledWith({ title: "Decade", library: "4", decade: "2000", genre: "", mood: "" });
+  expect(create).toHaveBeenCalledWith({
+    title: "Decade", library: "4", decade: "2000", genre: "", mood: "", rating: "",
+    play_comparison: "", play_count: "",
+  });
   expect(screen.getByLabelText("Playlist name")).toHaveProperty("value", "Decade");
   expect(preview).toHaveBeenCalledTimes(1);
+});
+
+test("creates a smart playlist from the unrated filter alone", async () => {
+  vi.spyOn(api, "musicConfig").mockResolvedValue({ enabled: false, station_key: "", volume: 30,
+    status: { state: "disabled", title: "", error: "" } });
+  vi.spyOn(api, "musicStations").mockResolvedValue({ items: [] });
+  vi.spyOn(api, "musicBrowse").mockResolvedValue({
+    items: [{ id: "3", title: "Music", type: "library" }], total: 1, offset: 0,
+  });
+  vi.spyOn(api, "musicFilters").mockResolvedValue({ decade: [], genre: [], mood: [] });
+  const preview = vi.spyOn(api, "previewSmartPlaylist").mockResolvedValue({ count: 8 });
+  render(<MusicCard configured notify={vi.fn()} fail={vi.fn()} />);
+  await screen.findByText("Music: disabled");
+  fireEvent.click(screen.getByRole("button", { name: "Create Plex smart playlist" }));
+  await screen.findByText("No track moods are available in this library.");
+  fireEvent.change(screen.getByLabelText("Plex rating"), { target: { value: "unrated" } });
+  fireEvent.click(screen.getByText("Preview matching tracks"));
+  await screen.findByText("8 tracks match all selected criteria.");
+  expect(preview).toHaveBeenCalledWith({
+    library: "3", decade: "", genre: "", mood: "", rating: "unrated",
+    play_comparison: "", play_count: "",
+  });
+});
+
+test("creates a smart playlist for tracks that have never been heard", async () => {
+  vi.spyOn(api, "musicConfig").mockResolvedValue({ enabled: false, station_key: "", volume: 30,
+    status: { state: "disabled", title: "", error: "" } });
+  vi.spyOn(api, "musicStations").mockResolvedValue({ items: [] });
+  vi.spyOn(api, "musicBrowse").mockResolvedValue({
+    items: [{ id: "3", title: "Music", type: "library" }], total: 1, offset: 0,
+  });
+  vi.spyOn(api, "musicFilters").mockResolvedValue({ decade: [], genre: [], mood: [] });
+  const preview = vi.spyOn(api, "previewSmartPlaylist").mockResolvedValue({ count: 42 });
+  render(<MusicCard configured notify={vi.fn()} fail={vi.fn()} />);
+  await screen.findByText("Music: disabled");
+  fireEvent.click(screen.getByRole("button", { name: "Create Plex smart playlist" }));
+  await screen.findByText("No track moods are available in this library.");
+  fireEvent.change(screen.getByLabelText("Times heard"), { target: { value: "lte" } });
+  fireEvent.change(screen.getByLabelText("Number of times heard"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Times heard"), { target: { value: "" } });
+  expect(screen.getByLabelText("Number of times heard")).toHaveProperty("value", "");
+  fireEvent.change(screen.getByLabelText("Times heard"), { target: { value: "lte" } });
+  fireEvent.change(screen.getByLabelText("Number of times heard"), { target: { value: "0" } });
+  fireEvent.click(screen.getByText("Preview matching tracks"));
+  await screen.findByText("42 tracks match all selected criteria.");
+  expect(preview).toHaveBeenCalledWith({
+    library: "3", decade: "", genre: "", mood: "", rating: "",
+    play_comparison: "lte", play_count: "0",
+  });
 });
 
 test("updates enabled state from player controls without discarding music source or volume drafts", async () => {

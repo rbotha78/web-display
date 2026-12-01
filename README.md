@@ -80,7 +80,8 @@ Open the display's HTTPS address to access:
 - **Carousel** — configure ordered scenes (web, dashboard, video, train,
   weather, now-playing music)
 - **Background music** — Plex library radio, internet radio, smart playlist
-  builder, artist/album mixes; manual skips give unrated Plex tracks one star
+  builder with decade, genre, mood, rating and play-count filters (including
+  never-heard tracks), plus artist/album mixes; manual skips give unrated Plex tracks one star
   without overwriting existing ratings
 - **Remote view** — live reconstruction of the current scene
 
@@ -94,8 +95,8 @@ Manages multiple displays from one page. Discovers devices via mDNS, enrolls
 with TLS fingerprint pinning, and provides inline controls for music, carousel,
 and remote view. The device configuration view exposes separate Plex connection
 and background music settings, including Plex sources, internet radio and
-weekly music schedules. Expanded settings sections use the full manager
-configuration width.
+weekly music schedules. Expanded settings sections use the full configuration
+width on both the display's own screen and in the PC manager.
 
 ### Android Manager
 

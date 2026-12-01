@@ -460,12 +460,17 @@ class PlexTests(unittest.TestCase):
         self.assertEqual(client.music_filters("3")["decade"], [
             {"id": "1990", "title": "1990s"}, {"id": "2000", "title": "2000s"},
         ])
-        criteria = {"library": "3", "decade": "1990", "genre": "102", "mood": "201"}
+        criteria = {
+            "library": "3", "decade": "1990", "genre": "102", "mood": "201", "rating": "4",
+            "play_comparison": "lte", "play_count": "3",
+        }
         self.assertEqual(client.preview_smart_playlist(criteria), {"count": 7})
         preview = FakePlexHandler.music_browse_queries[-1]
         self.assertEqual(preview["album.decade"], ["1990"])
         self.assertEqual(preview["track.genre"], ["102"])
         self.assertEqual(preview["track.mood"], ["201"])
+        self.assertEqual(preview["track.userRating>>"], ["7"])
+        self.assertEqual(preview["track.viewCount<<="], ["3"])
         created = client.create_smart_playlist({**criteria, "title": "  90s R&B + Energy  "})
         self.assertEqual(created, {
             "key": "/playlists/901/items", "title": "90s R&B + Energy",
@@ -478,11 +483,23 @@ class PlexTests(unittest.TestCase):
         saved = urllib.parse.parse_qs(uri.query)
         self.assertEqual(saved, {
             "type": ["10"], "sort": ["random"], "album.decade": ["1990"],
-            "track.genre": ["102"], "track.mood": ["201"],
+            "track.genre": ["102"], "track.mood": ["201"], "track.userRating>>": ["7"],
+            "track.viewCount<<=": ["3"],
         })
         self.assertNotIn("X-Plex-Token", query["uri"][0])
         self.assertNotIn("X-Plex-Container-Size", saved)
         self.assertEqual(client.preview_smart_playlist({"library": "3", "mood": "202"}), {"count": 0})
+        client.preview_smart_playlist({"library": "3", "rating": "unrated"})
+        self.assertEqual(FakePlexHandler.music_browse_queries[-1]["track.userRating"], ["-1"])
+        for comparison, field in (
+            ("lt", "track.viewCount<<"), ("lte", "track.viewCount<<="),
+            ("eq", "track.viewCount"), ("gte", "track.viewCount>>="),
+            ("gt", "track.viewCount>>"),
+        ):
+            client.preview_smart_playlist({
+                "library": "3", "play_comparison": comparison, "play_count": "0",
+            })
+            self.assertEqual(FakePlexHandler.music_browse_queries[-1][field], ["0"])
 
     def test_smart_playlist_rejects_invalid_empty_duplicate_or_no_match_rules_before_creating(self):
         client = self.client()
@@ -499,6 +516,14 @@ class PlexTests(unittest.TestCase):
             {"library": "3", "title": "New", "decade": "1999"},
             {"library": "3", "title": "New", "genre": "unknown"},
             {"library": "3", "title": "New", "mood": True},
+            {"library": "3", "title": "New", "rating": True},
+            {"library": "3", "title": "New", "rating": "0"},
+            {"library": "3", "title": "New", "rating": "6"},
+            {"library": "3", "title": "New", "play_comparison": "lte"},
+            {"library": "3", "title": "New", "play_count": "3"},
+            {"library": "3", "title": "New", "play_comparison": "ne", "play_count": "3"},
+            {"library": "3", "title": "New", "play_comparison": "lte", "play_count": "-1"},
+            {"library": "3", "title": "New", "play_comparison": "lte", "play_count": "1.5"},
             {"library": "3", "title": "New", "genre": "101", "url": "https://other.invalid"},
         ):
             with self.subTest(body=body), self.assertRaises(ValueError):

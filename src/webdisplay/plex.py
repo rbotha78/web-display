@@ -292,7 +292,9 @@ class PlexClient:
         return result
 
     def _music_filter_query(self, criteria: dict) -> tuple[str, dict[str, object]]:
-        if set(criteria) - {"library", "decade", "genre", "mood"}:
+        if set(criteria) - {
+            "library", "decade", "genre", "mood", "rating", "play_comparison", "play_count",
+        }:
             raise ValueError("Invalid smart playlist criteria")
         library = criteria.get("library", "")
         choices = self.music_filters(library)
@@ -306,8 +308,30 @@ class PlexClient:
                 if value not in {item["id"] for item in choices[field]}:
                     raise ValueError(f"Select a {field} available in this music library")
                 query[plex_field] = value
+        rating = criteria.get("rating", "")
+        if not isinstance(rating, str):
+            raise ValueError("Invalid smart playlist criteria")
+        if rating == "unrated":
+            # Plex uses -1 as the smart-filter sentinel for a missing user rating.
+            query["track.userRating"] = -1
+        elif rating:
+            if rating not in {"1", "2", "3", "4", "5"}:
+                raise ValueError("Select a valid minimum Plex rating")
+            # Plex's numeric `>>` operator is strictly greater than its value.
+            query["track.userRating>>"] = int(rating) * 2 - 1
+        play_comparison = criteria.get("play_comparison", "")
+        play_count = criteria.get("play_count", "")
+        if not isinstance(play_comparison, str) or not isinstance(play_count, str):
+            raise ValueError("Invalid smart playlist criteria")
+        if bool(play_comparison) != bool(play_count):
+            raise ValueError("Select a play-count comparison and enter a number")
+        if play_comparison:
+            operators = {"lt": "<<", "lte": "<<=", "eq": "", "gte": ">>=", "gt": ">>"}
+            if play_comparison not in operators or not play_count.isascii() or not play_count.isdigit():
+                raise ValueError("Select a valid play-count comparison and non-negative whole number")
+            query[f"track.viewCount{operators[play_comparison]}"] = int(play_count)
         if len(query) == 2:
-            raise ValueError("Select at least one decade, genre or mood")
+            raise ValueError("Select at least one decade, genre, mood, rating or play-count filter")
         return library, query
 
     def _music_match_count(self, library: str, query: dict[str, object]) -> int:

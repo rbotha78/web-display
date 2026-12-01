@@ -10,7 +10,9 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
 }) {
   const api = useDeviceApi();
   const [libraries, setLibraries] = useState<MusicBrowseItem[]>([]);
-  const [criteria, setCriteria] = useState<SmartPlaylistCriteria>({ library: "", decade: "", genre: "", mood: "" });
+  const [criteria, setCriteria] = useState<SmartPlaylistCriteria>({
+    library: "", decade: "", genre: "", mood: "", rating: "", play_comparison: "", play_count: "",
+  });
   const [filters, setFilters] = useState<MusicFilters | null>(null);
   const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,7 +26,10 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
     api.musicBrowse().then((result) => {
       if (!active) return;
       setLibraries(result.items);
-      setCriteria({ library: result.items[0]?.id ?? "", decade: "", genre: "", mood: "" });
+      setCriteria({
+        library: result.items[0]?.id ?? "", decade: "", genre: "", mood: "", rating: "",
+        play_comparison: "", play_count: "",
+      });
     }).catch((error) => { if (active) fail(error); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [fail]);
@@ -44,9 +49,14 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
     setCount(null);
     if (field === "library") {
       setFilters(null);
-      setCriteria({ library: value, decade: "", genre: "", mood: "" });
+      setCriteria({
+        library: value, decade: "", genre: "", mood: "", rating: "",
+        play_comparison: "", play_count: "",
+      });
+    } else if (field === "play_comparison" && !value) {
+      setCriteria((current) => ({ ...current, play_comparison: "", play_count: "" }));
     } else {
-      setCriteria((current) => ({ ...current, [field]: value }));
+      setCriteria((current) => ({ ...current, [field]: value } as SmartPlaylistCriteria));
     }
   }
 
@@ -66,7 +76,10 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
     }
   }
 
-  const valid = !!filters && !!criteria.library && !!(criteria.decade || criteria.genre || criteria.mood);
+  const playCountValid = !!criteria.play_comparison && /^\d+$/.test(criteria.play_count);
+  const valid = !!filters && !!criteria.library
+    && !!(criteria.decade || criteria.genre || criteria.mood || criteria.rating || playCountValid)
+    && (!criteria.play_comparison && !criteria.play_count || playCountValid);
   return <fieldset disabled={disabled || working} onKeyDown={(event) => {
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
   }}>
@@ -94,8 +107,33 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
         {filters?.[field].map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>
     </label>)}
+    <label>Plex rating
+      <select value={criteria.rating} disabled={!filters}
+        onChange={(event) => change("rating", event.target.value)}>
+        <option value="">Any rating</option>
+        <option value="unrated">Unrated only</option>
+        {[1, 2, 3, 4, 5].map((stars) =>
+          <option key={stars} value={stars}>{stars} star{stars === 1 ? "" : "s"} or more</option>)}
+      </select>
+    </label>
+    <label>Times heard
+      <select value={criteria.play_comparison} disabled={!filters}
+        onChange={(event) => change("play_comparison", event.target.value)}>
+        <option value="">Any play count</option>
+        <option value="lt">Fewer than</option>
+        <option value="lte">At most</option>
+        <option value="eq">Exactly</option>
+        <option value="gte">At least</option>
+        <option value="gt">More than</option>
+      </select>
+      <input aria-label="Number of times heard" type="number" min="0" step="1"
+        value={criteria.play_count} disabled={!filters || !criteria.play_comparison}
+        onChange={(event) => change("play_count", event.target.value)} />
+    </label>
     <p className="muted">Choices come from your library's Plex metadata. Decade uses the album release year;
-      genre and mood use track tags. Missing metadata cannot match a selected filter.</p>
+      genre and mood use track tags. A minimum rating uses each track's Plex user rating; unrated only
+      includes tracks that have no user rating. Times heard uses Plex's per-account track play count,
+      so "at most 0" selects never-heard songs. Missing metadata cannot match a selected filter.</p>
     {filters && !filters.mood.length && <p>No track moods are available in this library.</p>}
     {count !== null && <p role="status">{count} tracks match all selected criteria.</p>}
     {working && <p role="status">Contacting Plex...</p>}

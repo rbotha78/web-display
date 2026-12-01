@@ -702,6 +702,15 @@ paths:
                   type: string
                 mood:
                   type: string
+                rating:
+                  type: string
+                  enum: ["", unrated, "1", "2", "3", "4", "5"]
+                play_comparison:
+                  type: string
+                  enum: ["", lt, lte, eq, gte, gt]
+                play_count:
+                  type: string
+                  pattern: '^[0-9]*$'
               required: [library, title]
       responses:
         "201":
@@ -738,6 +747,15 @@ paths:
                   type: string
                 mood:
                   type: string
+                rating:
+                  type: string
+                  enum: ["", unrated, "1", "2", "3", "4", "5"]
+                play_comparison:
+                  type: string
+                  enum: ["", lt, lte, eq, gte, gt]
+                play_count:
+                  type: string
+                  pattern: '^[0-9]*$'
               required: [library]
       responses:
         "200":

@@ -14,22 +14,24 @@ findings below are not current vitals or deployment instructions.
 
 ## Current Release
 
-**Branch:** `main` | **Release:** v0.5.29 | **CYD firmware:** 0.2.27
+**Branch:** `main` | **Release:** v0.5.30 | **CYD firmware:** 0.2.27
 
-Release v0.5.29 includes signed CYD OTA updates with runtime controls, NTP-based
-time on the CYD, TLS handshake isolation to prevent listener blocking, matching
-sleeping remote views in both managers, Android remote view improvements, CYD
-enrollment/scene layout refinements, and the GroupPlayer Like button.
-Validation passed: 497 Python tests plus successful `cyd` and `cyd-dev`
-PlatformIO builds.
+Release v0.5.30 adds Plex smart-playlist play-count filters across the display,
+PC manager and Android manager, keeps expanded settings sections full width,
+exposes the PC manager's Plex and background-music settings independently, and
+corrects unrated Plex matching to use its `-1` sentinel. Manual Plex skips also
+give previously unrated tracks a one-star rating without overwriting existing
+ratings. Live physical preview/create acceptance for the play-count filters
+remains open.
 
 ### Recent Features
 
 - **CYD companion** — captive-portal enrollment, touch controls, signed OTA
   with manifest verification, SHA-256 payload check, health-confirm rollback
 - **Background music** — Plex stations/playlists/mixes, internet radio,
-  weekday sources, smart-playlist builder, music sync groups, automatic
-  one-star skip rating (best-effort, never overwrites existing ratings)
+  weekday sources, smart-playlist builder with rating and play-count filters
+  (including never-heard), music sync groups, automatic one-star skip rating
+  (best-effort, never overwrites existing ratings)
 - **PC manager settings** — separate Plex connection and background-music cards
   in device configuration, matching the independent Android settings sections
 - **Carousel transport** — Pause/Resume/Next via manager, heartbeat-gated
@@ -88,14 +90,47 @@ deployed to all three development displays. Physical acceptance remains open.
   deployed `index-DrZ5l_s9.js` hash matches the repository build. Restart an
   already-running local PC manager to load its rebuilt package assets.
 
-### PC manager expanded-section layout
+### Shared expanded-section layout
 
-- Expanded device-configuration cards now span the full manager settings grid;
-  collapsed cards retain the multi-column layout.
-- UI typecheck, all 119 UI tests and both production builds passed. Deployed
-  with `--restart-kiosk` to Pi 2, Pi 3 and Zero 2 W; all four core services and
-  `/health` are healthy, and deployed `style-BZ_0HfSs.css` matches the local
-  build hash.
+- Expanded device-configuration cards span the full settings grid on both the
+  display administration screen and in the PC manager; collapsed cards retain
+  the multi-column layout. The previous manager-only selector caused the
+  display's own screen to expand only within its original column.
+- UI typecheck, all 120 UI tests and both production builds passed. The shared
+  correction was deployed with `--restart-kiosk` to Pi 2, Pi 3 and Zero 2 W;
+  all four core services and `/health` are healthy, and each deployed
+  `style-sWTGA42f.css` matches the local device and manager build hash
+  `ce86e2db62fd8b8f277f212fd5f55a74ba9f28209804ddf51fa2c28a4b00103f`.
+
+### Plex smart-playlist rating filters
+
+- Smart playlists accept a rating criterion alongside decade, genre and mood:
+  `unrated` or a minimum of one to five Plex user-rating stars. Rating-only
+  playlists are valid.
+- Smart playlists also accept a per-account track play count with
+  below/at-most/exactly/at-least/above comparisons. At most zero selects
+  never-heard tracks, encoded as Plex's `track.viewCount<<=0` filter.
+- Play-count filtering is implemented in the backend, display/PC React builder,
+  Android manager, and OpenAPI contract. Validation passed on 2026-12-01:
+  497 Python tests, UI typecheck plus 121 Vitest tests and both Vite builds,
+  Android unit tests/lint/APK build, and valid OpenAPI (122 existing Redocly
+  warnings, zero errors).
+- The backend translates `unrated` to Plex's `track.userRating=-1` sentinel and an N-star
+  minimum to Plex's strict `track.userRating>>` operator on the `2N-1`
+  half-point threshold.
+- The React builder, PC manager package, Android manager and OpenAPI contract
+  use the same rating values. Android and React tests cover unrated-only and
+  minimum-rating payloads; Python tests cover validation and Plex query output.
+- The initial live trial exposed that Plex does not match missing user ratings
+  with numeric zero. The unrated query was corrected to Plex's smart-filter
+  sentinel `track.userRating=-1`; the regression test and 497-test Python suite
+  pass after the correction.
+- Deployed with `--restart-kiosk` to Pi 2, Pi 3 and Zero 2 W. All four core
+  services and `/health` are healthy. Deployed `plex.py` and
+  `index-BPeabGDA.js` hashes match the repository. Restart a running local PC
+  manager and install the newly built Android APK to load their rebuilt clients.
+  Live play-count preview/create acceptance against the configured Plex server
+  remains open; deployment did not create or modify a Plex playlist.
 
 ## Current Development Deployment
 
@@ -124,6 +159,9 @@ across development pushes.
 - **Skip-rating** — automatic one-star rating on manual skip (backend implemented
   and tested; deployed to all development displays; Plex visibility and
   persistence across restarts remain to be physically verified)
+- **Smart-playlist ratings** — unrated-only and minimum-star criteria are
+  implemented and deployed; live preview/create behavior against Plex remains
+  to be accepted without changing user playback
 
 ### Open
 

@@ -581,10 +581,38 @@ object SettingsRules {
         return JSONObject().put("ssid", ssid).put("password", password)
     }
 
-    fun smartPlaylistPayload(library: String, decade: String, genre: String, mood: String, title: String? = null): JSONObject {
+    fun smartPlaylistPayload(
+        library: String,
+        decade: String,
+        genre: String,
+        mood: String,
+        rating: String,
+        playComparison: String = "",
+        playCount: String = "",
+        title: String? = null,
+    ): JSONObject {
         require(library.isNotEmpty()) { "Select a music library" }
-        require(decade.isNotEmpty() || genre.isNotEmpty() || mood.isNotEmpty()) { "Choose at least one filter" }
-        val body = JSONObject().put("library", library).put("decade", decade).put("genre", genre).put("mood", mood)
+        require(
+            decade.isNotEmpty() || genre.isNotEmpty() || mood.isNotEmpty() || rating.isNotEmpty()
+                || (playComparison.isNotEmpty() && playCount.isNotEmpty())
+        ) {
+            "Choose at least one filter"
+        }
+        require(rating.isEmpty() || rating == "unrated" || rating in setOf("1", "2", "3", "4", "5")) {
+            "Select a valid minimum Plex rating"
+        }
+        require(playComparison in setOf("", "lt", "lte", "eq", "gte", "gt")) {
+            "Select a valid play-count comparison"
+        }
+        require(playComparison.isEmpty() == playCount.isEmpty()) {
+            "Select a play-count comparison and enter a number"
+        }
+        require(playCount.isEmpty() || playCount.all(Char::isDigit)) {
+            "Play count must be a non-negative whole number"
+        }
+        val body = JSONObject().put("library", library).put("decade", decade).put("genre", genre)
+            .put("mood", mood).put("rating", rating).put("play_comparison", playComparison)
+            .put("play_count", playCount)
         if (title != null) {
             val trimmed = title.trim()
             require(trimmed.length in 1..100 && trimmed.none { it.code < 32 || it.code == 127 }) {

@@ -305,9 +305,12 @@ The dated status below and
   text label. Mixes do not implement Plexamp sonic recommendations
   or import app-local mixes; saved mixes must be exposed by Plex.
 - Create dynamic audio smart playlists in Plex using match-all album-decade,
-  track-genre and track-mood filters, with server-provided choices and a match
-  preview. New playlists use random ordering and do not change display playback;
-  rule editing/deletion stays in Plex.
+  track-genre, track-mood, user-rating and per-account play-count filters, with
+  server-provided metadata choices and a match preview. Rating supports unrated
+  tracks (Plex's `-1` sentinel) or a minimum of one to five stars; play count
+  supports below/at-most/exactly/at-least/above comparisons, including zero for
+  never-heard tracks. New playlists use random ordering and do not change display
+  playback; rule editing/deletion stays in Plex.
 - Floating bottom-pinned administration music controls provide play,
   pause/resume, stop and skip without controlling carousel video audio.
   A Like heart sets the identified current song's Plex rating to five stars,

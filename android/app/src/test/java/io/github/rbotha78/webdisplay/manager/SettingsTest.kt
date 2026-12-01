@@ -168,6 +168,32 @@ class SettingsTest {
     }
 
     @Test
+    fun smartPlaylistPayloadSupportsUnratedAndMinimumRatings() {
+        val unrated = SettingsRules.smartPlaylistPayload("3", "", "", "", "unrated")
+        assertEquals("unrated", unrated.getString("rating"))
+        val rated = SettingsRules.smartPlaylistPayload("3", "", "", "", "4", title = "Favourites")
+        assertEquals("4", rated.getString("rating"))
+        assertEquals("Favourites", rated.getString("title"))
+        assertThrows(IllegalArgumentException::class.java) {
+            SettingsRules.smartPlaylistPayload("3", "", "", "", "")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SettingsRules.smartPlaylistPayload("3", "", "", "", "6")
+        }
+        val unheard = SettingsRules.smartPlaylistPayload(
+            "3", "", "", "", "", "lte", "0", "Never heard"
+        )
+        assertEquals("lte", unheard.getString("play_comparison"))
+        assertEquals("0", unheard.getString("play_count"))
+        assertThrows(IllegalArgumentException::class.java) {
+            SettingsRules.smartPlaylistPayload("3", "", "", "", "", "gt", "")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SettingsRules.smartPlaylistPayload("3", "", "", "", "", "lte", "-1")
+        }
+    }
+
+    @Test
     fun parsesNowPlayingArtistAndSavedWifiSsid() {
         val music = musicJson().put("status", JSONObject().put("state", "playing").put("title", "Song").put("artist", "Singer"))
         assertEquals("Singer", SettingsRules.parseMusic(music).status.artist)

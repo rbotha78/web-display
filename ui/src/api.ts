@@ -184,6 +184,9 @@ export interface SmartPlaylistCriteria {
   decade: string;
   genre: string;
   mood: string;
+  rating: "" | "unrated" | "1" | "2" | "3" | "4" | "5";
+  play_comparison: "" | "lt" | "lte" | "eq" | "gte" | "gt";
+  play_count: string;
 }
 
 export interface PlexBrowseItem {

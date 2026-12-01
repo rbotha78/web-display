@@ -145,6 +145,9 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
     var decade by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf("") }
     var mood by remember { mutableStateOf("") }
+    var rating by remember { mutableStateOf("") }
+    var playComparison by remember { mutableStateOf("") }
+    var playCount by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var count by remember { mutableStateOf<Int?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -153,7 +156,8 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
         if (library.isEmpty()) return@LaunchedEffect
         filters = null
         filterError = null
-        decade = ""; genre = ""; mood = ""; count = null
+        decade = ""; genre = ""; mood = ""; rating = ""
+        playComparison = ""; playCount = ""; count = null
         editor.lookup("/api/plex/music/filters?library=${enc(library)}", SettingsRules::parseMusicFilters) { result ->
             result.onSuccess { filters = it }.onFailure { filterError = it.message ?: "Could not load music filters" }
         }
@@ -161,7 +165,10 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
 
     fun body(withTitle: Boolean) = try {
         problem = null
-        SettingsRules.smartPlaylistPayload(library, decade, genre, mood, if (withTitle) title else null)
+        SettingsRules.smartPlaylistPayload(
+            library, decade, genre, mood, rating, playComparison, playCount,
+            if (withTitle) title else null,
+        )
     } catch (error: IllegalArgumentException) {
         problem = error.message
         null
@@ -178,6 +185,31 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
             ChoiceField("Decade", options(f.decade), decade, { decade = it; count = null })
             ChoiceField("Genre", options(f.genre), genre, { genre = it; count = null })
             ChoiceField("Mood", options(f.mood), mood, { mood = it; count = null })
+            ChoiceField("Rating", listOf(
+                "" to "Any rating",
+                "unrated" to "Unrated only",
+                "1" to "1 star or more",
+                "2" to "2 stars or more",
+                "3" to "3 stars or more",
+                "4" to "4 stars or more",
+                "5" to "5 stars",
+            ), rating, { rating = it; count = null })
+            ChoiceField("Times heard", listOf(
+                "" to "Any play count",
+                "lt" to "Fewer than",
+                "lte" to "At most",
+                "eq" to "Exactly",
+                "gte" to "At least",
+                "gt" to "More than",
+            ), playComparison, {
+                playComparison = it
+                if (it.isEmpty()) playCount = ""
+                count = null
+            })
+            DraftField(playCount, {
+                playCount = it.filter { character -> character in '0'..'9' }
+                count = null
+            }, "Number of times heard", number = true, enabled = playComparison.isNotEmpty(), maxLength = 9)
             count?.let { Text("$it matching tracks") }
             DraftField(title, { title = it }, "Playlist name", maxLength = 100)
             problem?.let { ErrorText(it) }
