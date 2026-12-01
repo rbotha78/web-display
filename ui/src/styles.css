@@ -133,6 +133,7 @@ body {
 .manager-settings .topbar { flex-wrap: wrap; gap: 1rem; }
 .manager-shell > .topbar { flex-wrap: wrap; gap: .75rem; }
 .manager-device-card > :is(h2, p) { overflow-wrap: anywhere; }
+.manager-settings .collapsible-card[open] { grid-column: 1 / -1; }
 
 .music-controls-space { height: 7rem; }
 .music-controls {

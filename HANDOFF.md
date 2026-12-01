@@ -88,6 +88,15 @@ deployed to all three development displays. Physical acceptance remains open.
   deployed `index-DrZ5l_s9.js` hash matches the repository build. Restart an
   already-running local PC manager to load its rebuilt package assets.
 
+### PC manager expanded-section layout
+
+- Expanded device-configuration cards now span the full manager settings grid;
+  collapsed cards retain the multi-column layout.
+- UI typecheck, all 119 UI tests and both production builds passed. Deployed
+  with `--restart-kiosk` to Pi 2, Pi 3 and Zero 2 W; all four core services and
+  `/health` are healthy, and deployed `style-BZ_0HfSs.css` matches the local
+  build hash.
+
 ## Current Development Deployment
 
 All three targets received the latest iteration with pinned SSH and
