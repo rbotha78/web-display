@@ -30,6 +30,8 @@ PlatformIO builds.
 - **Background music** — Plex stations/playlists/mixes, internet radio,
   weekday sources, smart-playlist builder, music sync groups, automatic
   one-star skip rating (best-effort, never overwrites existing ratings)
+- **PC manager settings** — separate Plex connection and background-music cards
+  in device configuration, matching the independent Android settings sections
 - **Carousel transport** — Pause/Resume/Next via manager, heartbeat-gated
 - **Remote view** — display-shaped reconstruction with sleep state
 - **Android manager** — native settings editors, compact home cards,
@@ -70,6 +72,21 @@ deployed to all three development displays. Physical acceptance remains open.
 - Deployed with `tools/push-to-device.sh --restart-kiosk` to Pi 2, Pi 3 and
   Zero 2 W. All four core services are active, `/health` is OK, and deployed
   `music.py`/`plex.py` hashes match the repository.
+
+### PC manager Plex/music visibility fix
+
+- Root cause: the 2026-11-28 UI composition change added a “Background music”
+  heading but kept `MusicCard` inside the collapsed `PlexCard`; the manager did
+  not expose background music as an independent configuration card.
+- Fixed by rendering separate `Plex` and `Background music` cards. Plex
+  configuration state is propagated to the music editor after load/save/clear.
+- Added a manager integration regression assertion that both card summaries are
+  available and background music controls open independently.
+- UI typecheck, all 119 UI tests and both production builds passed. The new
+  shared admin bundle was deployed to Pi 2, Pi 3 and Zero 2 W with
+  `--restart-kiosk`; all four core services and `/health` are healthy, and the
+  deployed `index-DrZ5l_s9.js` hash matches the repository build. Restart an
+  already-running local PC manager to load its rebuilt package assets.
 
 ## Current Development Deployment
 

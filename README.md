@@ -92,7 +92,9 @@ PYTHONPATH=src python3 -m webdisplay_manager
 
 Manages multiple displays from one page. Discovers devices via mDNS, enrolls
 with TLS fingerprint pinning, and provides inline controls for music, carousel,
-and remote view.
+and remote view. The device configuration view exposes separate Plex connection
+and background music settings, including Plex sources, internet radio and
+weekly music schedules.
 
 ### Android Manager
 

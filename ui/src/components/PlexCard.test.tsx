@@ -9,20 +9,17 @@ afterEach(() => {
 });
 
 test("saves a write-only token and never renders the saved token", async () => {
-  vi.spyOn(api, "musicConfig").mockResolvedValue({
-    enabled: false, station_key: "", volume: 30,
-    status: { state: "disabled", title: "", error: "" },
-  });
-  vi.spyOn(api, "musicStations").mockResolvedValue({ items: [] });
   vi.spyOn(api, "plexConfig").mockResolvedValue({
     server_url: "http://plex.local:32400", configured: true, default_bitrate_kbps: 4000,
   });
+  const configured = vi.fn();
   const save = vi.spyOn(api, "savePlexConfig").mockResolvedValue({
     server_url: "http://plex.local:32400", configured: true, server_name: "Media server",
     default_bitrate_kbps: 6000,
   });
-  render(<PlexCard notify={vi.fn()} fail={vi.fn()} />);
+  render(<PlexCard notify={vi.fn()} fail={vi.fn()} onConfiguredChange={configured} />);
   await screen.findByText("Configured server: http://plex.local:32400");
+  expect(configured).toHaveBeenCalledWith(true);
   fireEvent.change(screen.getByLabelText("Plex token"), { target: { value: "new-private-token" } });
   fireEvent.change(screen.getByLabelText("Default Plex bitrate (kbps)"), { target: { value: "6000" } });
   fireEvent.click(screen.getByText("Save and test connection"));
@@ -32,4 +29,5 @@ test("saves a write-only token and never renders the saved token", async () => {
   }));
   expect(document.body.textContent).not.toContain("new-private-token");
   expect(screen.getByLabelText("Plex token")).toHaveProperty("value", "");
+  expect(configured).toHaveBeenLastCalledWith(true);
 });

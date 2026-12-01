@@ -68,6 +68,12 @@ test("edits both screens natively with per-device requests and retained drafts",
   await screen.findByRole("region", { name: "Configuration for Lobby" });
   const url = await screen.findByLabelText("Web page URL") as HTMLInputElement;
   await waitFor(() => expect(url.value).toBe("https://original.example"));
+  expect(screen.getByRole("heading", { name: "Plex" })).toBeTruthy();
+  const musicSummary = screen.getAllByRole("heading", { name: "Background music" })
+    .find(heading => heading.closest("summary"));
+  expect(musicSummary).toBeTruthy();
+  fireEvent.click(musicSummary!.closest("summary")!);
+  expect(await screen.findByLabelText("Enable background music")).toBeTruthy();
   fireEvent.change(url, { target: { value: "https://draft.example" } });
   fireEvent.click(screen.getByRole("button", { name: "Carousel" }));
   await waitFor(() => expect(screen.getByLabelText("New scene type")).toHaveProperty("disabled", false));

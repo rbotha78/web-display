@@ -1,16 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { MusicConfig, PlexConfig } from "../api";
+import type { PlexConfig } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
-import { MusicCard } from "./MusicCard";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
   fail: (error: unknown) => void;
-  playbackConfig?: MusicConfig;
+  onConfiguredChange?: (configured: boolean) => void;
 }
 
-export function PlexCard({ notify, fail, playbackConfig }: Props) {
+export function PlexCard({ notify, fail, onConfiguredChange }: Props) {
   const api = useDeviceApi();
   const [config, setConfig] = useState<PlexConfig | null>(null);
   const [serverUrl, setServerUrl] = useState("");
@@ -23,8 +22,9 @@ export function PlexCard({ notify, fail, playbackConfig }: Props) {
       setConfig(value);
       setServerUrl(value.server_url);
       setDefaultBitrate(String(value.default_bitrate_kbps));
+      onConfiguredChange?.(value.configured);
     }).catch(fail);
-  }, [fail]);
+  }, [fail, onConfiguredChange]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -39,6 +39,7 @@ export function PlexCard({ notify, fail, playbackConfig }: Props) {
       setServerUrl(saved.server_url);
       setDefaultBitrate(String(saved.default_bitrate_kbps));
       setToken("");
+      onConfiguredChange?.(saved.configured);
       notify(`Verified ${saved.server_name || "Plex Media Server"} and saved Plex settings.`, "success");
     } catch (error) {
       fail(error);
@@ -56,6 +57,7 @@ export function PlexCard({ notify, fail, playbackConfig }: Props) {
       setServerUrl("");
       setToken("");
       setDefaultBitrate(String(saved.default_bitrate_kbps));
+      onConfiguredChange?.(saved.configured);
       notify("Plex settings removed.", "success");
     } catch (error) {
       fail(error);
@@ -65,7 +67,6 @@ export function PlexCard({ notify, fail, playbackConfig }: Props) {
   }
 
   return (
-    <>
     <form className="card wide" onSubmit={save}>
       <h2>Plex Media Server</h2>
       <p className="muted">
@@ -103,8 +104,5 @@ export function PlexCard({ notify, fail, playbackConfig }: Props) {
         )}
       </div>
     </form>
-    {config && <MusicCard key={config.server_url} configured={config.configured} notify={notify} fail={fail}
-      playbackConfig={playbackConfig} />}
-    </>
   );
 }
