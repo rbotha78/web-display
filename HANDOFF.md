@@ -1,6 +1,6 @@
 # Copilot Session Handoff
 
-Last updated: 2026-11-27.
+Last updated: 2026-12-01.
 
 ## Start Here
 
@@ -20,7 +20,7 @@ Release v0.5.29 includes signed CYD OTA updates with runtime controls, NTP-based
 time on the CYD, TLS handshake isolation to prevent listener blocking, matching
 sleeping remote views in both managers, Android remote view improvements, CYD
 enrollment/scene layout refinements, and the GroupPlayer Like button.
-Validation passed: 494 Python tests plus successful `cyd` and `cyd-dev`
+Validation passed: 497 Python tests plus successful `cyd` and `cyd-dev`
 PlatformIO builds.
 
 ### Recent Features
@@ -28,7 +28,8 @@ PlatformIO builds.
 - **CYD companion** — captive-portal enrollment, touch controls, signed OTA
   with manifest verification, SHA-256 payload check, health-confirm rollback
 - **Background music** — Plex stations/playlists/mixes, internet radio,
-  weekday sources, smart-playlist builder, music sync groups
+  weekday sources, smart-playlist builder, music sync groups, automatic
+  one-star skip rating (best-effort, never overwrites existing ratings)
 - **Carousel transport** — Pause/Resume/Next via manager, heartbeat-gated
 - **Remote view** — display-shaped reconstruction with sleep state
 - **Android manager** — native settings editors, compact home cards,
@@ -36,14 +37,49 @@ PlatformIO builds.
 - **Bluetooth speakers** — pair/connect, live output switching, wired fallback
 - **Weekly sleep** — per-day schedule with temporary wake override
 
+## Current Iteration: Skip-Rating (Implemented and Deployed)
+
+**Status:** Backend implemented, documented, tested (497 Python tests), and
+deployed to all three development displays. Physical acceptance remains open.
+
+**Changes made:**
+- `src/webdisplay/plex.py` — added `rate_track(rating_key, rating)` method; kept
+  `like_track()` as a wrapper calling `rate_track(key, 10)`.
+- `src/webdisplay/music.py` — added `import logging`, `LOG = logging.getLogger(__name__)`
+  and `_rate_skip()` helper. Called from:
+  - standalone/follower branch of `request_playback("skip")`, after radio/sleeping/
+    track checks, before `self.skip_request` is set.
+  - `_group_command("skip")` skip branch, after validation, before `self._advance()`.
+- `tests/test_plex.py` — added `test_rate_track_sends_the_given_rating_and_sanitizes_plex_errors`
+  and `test_skip_rates_unrated_song_once_and_keeps_existing_ratings`.
+- `tests/test_music_sync.py` — added
+  `test_leader_skip_rates_unrated_track_once_and_keeps_existing_ratings`.
+
+**Behavior:**
+- Manual skip from any UI triggers a best-effort 1-star Plex rating (`rating=2`).
+- Skipped songs with an existing rating (e.g. Liked, `userRating > 0`) are **not
+  overwritten** — no Plex write is attempted.
+- In sync groups, only the leader performs the single Plex rating write.
+- A failed rate request logs a warning but does not block or fail the skip.
+- Live radio and queue-end auto-advance do not trigger ratings.
+
+**Validation and deployment:**
+- `README.md` documents one-star rating on manual skip without overwriting
+  existing Plex ratings.
+- Full Python suite passed on 2026-12-01: 497 tests.
+- Deployed with `tools/push-to-device.sh --restart-kiosk` to Pi 2, Pi 3 and
+  Zero 2 W. All four core services are active, `/health` is OK, and deployed
+  `music.py`/`plex.py` hashes match the repository.
+
 ## Current Development Deployment
 
-Both targets received the latest iteration with pinned SSH and `--restart-kiosk`:
+All three targets received the latest iteration with pinned SSH and
+`--restart-kiosk`:
 
 | Target | Address | Notes |
 |--------|---------|-------|
 | Pi 2 | `192.168.0.249` | Development target |
-| Pi 3 | `192.168.0.251` | Development target |
+| Pi 3 | `192.168.0.247` | Development target |
 | Zero 2 W | `192.168.0.246` | Development target |
 
 Confirm addresses via mDNS before each deployment:
@@ -57,6 +93,12 @@ across development pushes.
 
 ## Outstanding Work And Acceptance
 
+### Completed, Acceptance Open
+
+- **Skip-rating** — automatic one-star rating on manual skip (backend implemented
+  and tested; deployed to all development displays; Plex visibility and
+  persistence across restarts remain to be physically verified)
+
 ### Open
 
 - **CYD physical acceptance** — weather/dashboard/music layout visual checks,
@@ -64,11 +106,12 @@ across development pushes.
   recovery, heap under repeated train payloads
 - **Endurance** — long-duration TLS stall recurrence, Pi 2 dashboard
   acknowledgment, sync group audible accuracy, Pi 2 CPU cost, leader-loss
-  behavior
+  behavior, skip-rating persistence across device restarts
 - **Android phone** — portrait/landscape layout, weather glyph quality,
   control feedback, native settings interaction
 - **Music audio** — physical listening on Bluetooth speakers, video-audio
-  over Bluetooth, sustained endurance with background music enabled
+  over Bluetooth, sustained endurance with background music enabled,
+  skip-rating visibility in Plex
 
 ### Known Issues
 

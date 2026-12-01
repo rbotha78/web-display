@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import re
 import secrets
 import socket
@@ -21,6 +22,7 @@ from .sleep import DAYS, SleepRuntime
 from . import music_sync
 from .music_sync import ClockOffset, LeaderClient, LeaderError
 
+LOG = logging.getLogger(__name__)
 PART_KEY = re.compile(r"/library/parts/[0-9]+/[0-9]+/file\.[A-Za-z0-9]+\Z")
 ART_KEY = re.compile(r"/library/metadata/[0-9]+/(?:thumb|art)/[0-9]+\Z")
 ART_SIZE = 600
@@ -380,6 +382,7 @@ class MusicRelay:
                     raise ValueError("Live radio cannot skip songs")
                 if self.sleeping() or self.track is None:
                     raise ValueError("No current song is available to skip")
+                self._rate_skip()
                 self.skip_request = {
                     "request_id": secrets.token_urlsafe(12),
                     "track_id": self.track.get("playQueueItemID"),
@@ -398,6 +401,26 @@ class MusicRelay:
                 raise ValueError("The song has changed; like the current song instead")
             self.client.like_track(rating_key)
             self.track.set("userRating", "10")
+
+    def _rate_skip(self) -> None:
+        """Best-effort one-star rating for the skipped track, never overwriting an existing rating."""
+        if self.client is None or self.track is None:
+            return
+        key = self.track.get("ratingKey", "")
+        if not isinstance(key, str) or not RATING_KEY.fullmatch(key):
+            return
+        try:
+            current = float(self.track.get("userRating", "0"))
+        except (TypeError, ValueError):
+            current = 0.0
+        if current > 0:
+            return
+        try:
+            self.client.rate_track(key, 2)
+        except ValueError as error:
+            LOG.warning("Could not rate the skipped track in Plex: %s", error)
+        else:
+            self.track.set("userRating", "2")
 
     def _timeline(self, state, position):
         if self.client is not None and self.queue is not None and self.track is not None:
@@ -905,6 +928,7 @@ class MusicRelay:
                 raise ValueError("Live radio cannot skip songs")
             if self.track is None or self.queue is None:
                 raise ValueError("No current song is available to skip")
+            self._rate_skip()
             try:
                 self._advance()
             except (OSError, http.client.HTTPException) as error:

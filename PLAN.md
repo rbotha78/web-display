@@ -401,3 +401,35 @@ provider-scene endurance, physical audio and admin suspend/resume acceptance als
 remain open; see `HANDOFF.md` for evidence rather than treating the implemented
 feature list as hardware sign-off. App bundles do not update base-image files or
 the operating system; changes to those require a development push or new image.
+
+## Skip-Rating (Implemented, 2026-11-27)
+
+Decisions:
+- Manual skip from any UI triggers a best-effort one-star rating (`rating=2` in Plex).
+- Skipped songs with an existing rating are **not overwritten** — no Plex write is
+  attempted when `userRating > 0`.
+- In sync groups, only the leader performs the single Plex rating write per skip.
+- A failed rate request logs a warning but does not block or fail the skip.
+- Live radio and queue-end auto-advance do not trigger ratings.
+
+Implementation:
+- `src/webdisplay/plex.py` — added `rate_track(rating_key, rating)` method; kept
+  `like_track()` as a wrapper calling `rate_track(key, 10)` so existing Like behavior
+  and tests remain unchanged.
+- `src/webdisplay/music.py` — added `import logging`, `LOG = logging.getLogger(__name__)`
+  and `_rate_skip()` helper that reads `self.track.get("userRating", "0")`, skips
+  silently if the value is non-zero, then calls `self.client.rate_track(key, 2)`
+  best-effort. Called from:
+  - standalone/follower branch of `request_playback("skip")`, after radio/sleeping/
+    track checks and before `self.skip_request` is set.
+  - `_group_command("skip")` skip branch, after validation and before
+    `try: self._advance()`.
+- `tests/test_plex.py` — added `test_rate_track_sends_the_given_rating_and_sanitizes_plex_errors`
+  and `test_skip_rates_unrated_song_once_and_keeps_existing_ratings`.
+- `tests/test_music_sync.py` — added
+  `test_leader_skip_rates_unrated_track_once_and_keeps_existing_ratings`.
+
+Validation: 497 Python tests passed on 2026-12-01. README is updated, and the
+iteration is deployed to Pi 2, Pi 3 and Zero 2 W with matching source hashes and
+healthy services. Physical Plex visibility and restart-persistence acceptance
+remain open.

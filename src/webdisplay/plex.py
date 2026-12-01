@@ -151,16 +151,21 @@ class PlexClient:
             "version": root.attrib.get("version", ""),
         }
 
-    def like_track(self, rating_key: str) -> None:
+    def rate_track(self, rating_key: str, rating: int) -> None:
         if not isinstance(rating_key, str) or not RATING_KEY.fullmatch(rating_key):
             raise ValueError("Invalid Plex track")
+        if type(rating) is not int or not 1 <= rating <= 10:
+            raise ValueError("Invalid Plex rating")
         try:
             with self.open("/:/rate", {
-                "key": rating_key, "identifier": "com.plexapp.plugins.library", "rating": 10,
+                "key": rating_key, "identifier": "com.plexapp.plugins.library", "rating": rating,
             }, method="PUT"):
                 pass
         except (OSError, urllib.error.URLError, http.client.HTTPException, ValueError):
             raise ValueError("Could not save the track rating in Plex; check the connection and permissions") from None
+
+    def like_track(self, rating_key: str) -> None:
+        self.rate_track(rating_key, 10)
 
     def libraries(self) -> list[dict[str, str]]:
         root = self.xml("/library/sections")

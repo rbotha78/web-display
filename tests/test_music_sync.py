@@ -168,6 +168,25 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(relay.peer("Lounge", True)["rating_key"], "3")
         self.assertEqual(relay.get_status()["state"], "playing")
 
+    def test_leader_skip_rates_unrated_track_once_and_keeps_existing_ratings(self):
+        relay = self.leader()
+        relay.control({"action": "sync", "listening": True})
+        FakePlexHandler.rating_queries = []
+        relay.request_playback("skip")
+        self.assertEqual(FakePlexHandler.rating_queries, [{
+            "key": ["1"], "identifier": ["com.plexapp.plugins.library"], "rating": ["2"],
+        }])
+        # The next track is fresh from the queue, so it rates on its own skip too.
+        relay.request_playback("skip")
+        self.assertEqual([q["key"][0] for q in FakePlexHandler.rating_queries], ["1", "2"])
+        self.assertEqual([q["rating"][0] for q in FakePlexHandler.rating_queries], ["2", "2"])
+        # An existing rating is preserved, never overwritten by a skip.
+        outgoing = relay.track
+        outgoing.set("userRating", "10")
+        relay.request_playback("skip")
+        self.assertEqual(len(FakePlexHandler.rating_queries), 2)
+        self.assertEqual(outgoing.get("userRating"), "10")
+
     def test_sleeping_leader_with_nobody_listening_reports_sleeping(self):
         relay = self.leader()
         relay.control({"action": "sync", "listening": False})

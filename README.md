@@ -80,7 +80,8 @@ Open the display's HTTPS address to access:
 - **Carousel** — configure ordered scenes (web, dashboard, video, train,
   weather, now-playing music)
 - **Background music** — Plex library radio, internet radio, smart playlist
-  builder, artist/album mixes
+  builder, artist/album mixes; manual skips give unrated Plex tracks one star
+  without overwriting existing ratings
 - **Remote view** — live reconstruction of the current scene
 
 ### PC Manager

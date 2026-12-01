@@ -291,6 +291,24 @@ class PlexTests(unittest.TestCase):
                 client.like_track("42")
             self.assertNotIn(FakePlexHandler.token, str(error.exception))
 
+    def test_rate_track_sends_the_given_rating_and_sanitizes_plex_errors(self):
+        client = self.client()
+        FakePlexHandler.rating_queries = []
+        client.rate_track("42", 2)
+        self.assertEqual(FakePlexHandler.rating_queries, [{
+            "key": ["42"], "identifier": ["com.plexapp.plugins.library"], "rating": ["2"],
+        }])
+        for key in ("", "/library/metadata/42", None):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Invalid Plex track"):
+                client.rate_track(key, 2)
+        for rating in (0, 11, 2.5, True, "2"):
+            with self.subTest(rating=rating), self.assertRaisesRegex(ValueError, "Invalid Plex rating"):
+                client.rate_track("42", rating)
+        with patch.object(client, "open", side_effect=urllib.error.URLError(FakePlexHandler.token)):
+            with self.assertRaisesRegex(ValueError, "Could not save the track rating") as error:
+                client.rate_track("42", 2)
+            self.assertNotIn(FakePlexHandler.token, str(error.exception))
+
     def test_playlist_stores_only_plex_rating_key_and_runtime_urls_must_be_local(self):
         playlist = {"enabled": False, "scenes": [{
             "id": "plex", "kind": "video", "source": "plex", "plex_rating_key": "42",
@@ -776,6 +794,45 @@ class PlexTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "No current song"):
                     app.like_music({"rating_key": "2"})
                 self.assertEqual(len(FakePlexHandler.rating_queries), 1)
+            finally:
+                app.close()
+
+    def test_skip_rates_unrated_song_once_and_keeps_existing_ratings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = Application(root / "config.json", root / "pairing", root / "target", Path("/bin/true"))
+            try:
+                app.save_plex_config({"server_url": self.url, "token": FakePlexHandler.token})
+                settings = {"enabled": True, "station_key": "/playlists/11/items", "volume": 20}
+                app.save_music_config(settings)
+                current = app.music.control({"action": "current"})
+                FakePlexHandler.rating_queries = []
+
+                # A Plex failure must not block the skip itself.
+                with patch.object(app.music.client, "rate_track",
+                                  side_effect=ValueError("Plex unavailable")):
+                    app.control_music({"action": "skip"})
+                self.assertEqual(FakePlexHandler.rating_queries, [])
+                runtime = json.loads((root / "music.json").read_text())
+                self.assertEqual(runtime["skip"]["track_id"], current["track_id"])
+
+                # An unrated track gets exactly one 1-star rating on skip.
+                app.control_music({"action": "skip"})
+                self.assertEqual(FakePlexHandler.rating_queries, [{
+                    "key": ["1"], "identifier": ["com.plexapp.plugins.library"], "rating": ["2"],
+                }])
+                self.assertFalse(app.music_config()["status"]["liked"])
+
+                # Repeated skips of the same track do not re-rate it.
+                app.control_music({"action": "skip"})
+                self.assertEqual(len(FakePlexHandler.rating_queries), 1)
+
+                # An existing rating (e.g. a Like) is preserved, never overwritten.
+                FakePlexHandler.rating_queries = []
+                app.music.track.set("userRating", "10")
+                app.control_music({"action": "skip"})
+                self.assertEqual(FakePlexHandler.rating_queries, [])
+                self.assertEqual(app.music.track.get("userRating"), "10")
             finally:
                 app.close()
 
