@@ -14,15 +14,23 @@ findings below are not current vitals or deployment instructions.
 
 ## Current Release
 
-**Branch:** `main` | **Release:** v0.5.30 | **CYD firmware:** 0.2.27
+**Branch:** `main` | **Release:** v0.5.31 | **CYD firmware:** 0.2.27
 
-Release v0.5.30 adds Plex smart-playlist play-count filters across the display,
+Release v0.5.31 pins the CYD PlatformIO Espressif platform and direct libraries
+after the unpinned registry release of Espressif 32 9.0.0 broke the CYD release
+build. The previous v0.5.30 release adds Plex smart-playlist play-count filters across the display,
 PC manager and Android manager, keeps expanded settings sections full width,
 exposes the PC manager's Plex and background-music settings independently, and
 corrects unrated Plex matching to use its `-1` sentinel. Manual Plex skips also
 give previously unrated tracks a one-star rating without overwriting existing
 ratings. Live physical preview/create acceptance for the play-count filters
 remains open.
+
+The CYD build now requires `platformio/espressif32@8.0.0`,
+`lovyan03/LovyanGFX@1.3.1` and `bblanchon/ArduinoJson@7.4.3`, avoiding the
+Arduino 4.0 / Espressif 9.0.0 incompatibilities while preserving CYD 0.2.27.
+Validation passed on 2026-12-01: both `cyd` and `cyd-dev` PlatformIO builds plus
+the full 497-test Python suite.
 
 ### Recent Features
 
