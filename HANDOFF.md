@@ -195,6 +195,10 @@ deployed to all three development displays. Physical acceptance remains open.
   The rebuilt manager bundle is `manager-Isn-5AOh.js`; Android APK validation is
   complete, but browser/Android interaction, audible video/music level changes,
   normalization quality and music-sync endurance remain open.
+- Release 0.5.32 contains the centralized display-audio settings and manager
+  volume controls. Release metadata matches in `pyproject.toml` and
+  `web-display-release`; the required full Python, UI and Android validation
+  passed before publication.
 
 ## Current Development Deployment
 
