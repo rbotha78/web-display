@@ -25,10 +25,9 @@ test("defaults off and requires choosing an advertised station before enabling m
     target: { value: "/library/sections/3/stations/1" },
   });
   fireEvent.click(checkbox);
-  fireEvent.change(screen.getByLabelText("Music volume"), { target: { value: "15" } });
   fireEvent.click(screen.getByText("Save music settings"));
   await waitFor(() => expect(save).toHaveBeenCalledWith({
-    enabled: true, station_key: "/library/sections/3/stations/1", volume: 15,
+    enabled: true, station_key: "/library/sections/3/stations/1",
   }));
 });
 
@@ -46,7 +45,7 @@ test("selects smart playlists without changing their rules or order", async () =
   fireEvent.click(screen.getByLabelText("Enable background music"));
   fireEvent.click(screen.getByText("Save music settings"));
   await waitFor(() => expect(save).toHaveBeenCalledWith({
-    enabled: true, station_key: "/playlists/11/items", volume: 30,
+    enabled: true, station_key: "/playlists/11/items",
   }));
 });
 
@@ -76,7 +75,7 @@ test.each(["artist", "album"] as const)("builds and saves a multi-%s mix with se
   fireEvent.click(screen.getByLabelText("Enable background music"));
   fireEvent.click(screen.getByText("Save music settings"));
   await waitFor(() => expect(save).toHaveBeenCalledWith({
-    enabled: true, station_key: `mix:${kind}:501,502`, volume: 30,
+    enabled: true, station_key: `mix:${kind}:501,502`,
   }));
   fireEvent.click(screen.getByText("Remove First choice"));
   expect(screen.getByRole("option", { name: `Custom ${kind} mix (1 selections)` })).toBeTruthy();
@@ -129,7 +128,7 @@ test("shows sanitized playback failure and permits disabling an unavailable stat
   fireEvent.click(screen.getByLabelText("Enable background music"));
   fireEvent.click(screen.getByText("Save music settings"));
   await waitFor(() => expect(api.saveMusicConfig).toHaveBeenCalledWith({
-    enabled: false, station_key: "/library/sections/3/stations/1", volume: 15,
+    enabled: false, station_key: "/library/sections/3/stations/1",
   }));
 });
 
@@ -268,7 +267,7 @@ test("creates a smart playlist for tracks that have never been heard", async () 
   });
 });
 
-test("updates enabled state from player controls without discarding music source or volume drafts", async () => {
+test("updates enabled state from player controls without discarding music source drafts", async () => {
   const config = { enabled: true, station_key: "/playlists/11/items", volume: 30,
     status: { state: "playing", title: "Song", error: "" } };
   vi.spyOn(api, "musicConfig").mockResolvedValue(config);
@@ -280,13 +279,12 @@ test("updates enabled state from player controls without discarding music source
   const rendered = render(<MusicCard configured notify={notify} fail={fail} />);
   await screen.findByText("Playlists: Draft");
   fireEvent.change(screen.getByLabelText("Music source"), { target: { value: "/playlists/12/items" } });
-  fireEvent.change(screen.getByLabelText("Music volume"), { target: { value: "45" } });
   rendered.rerender(<MusicCard configured notify={notify} fail={fail} playbackConfig={{
     ...config, enabled: false, status: { state: "disabled", title: "", error: "" },
   }} />);
   expect(screen.getByLabelText("Enable background music")).toHaveProperty("checked", false);
   expect(screen.getByLabelText("Music source")).toHaveProperty("value", "/playlists/12/items");
-  expect(screen.getByLabelText("Music volume")).toHaveProperty("value", "45");
+  expect(screen.queryByLabelText("Music volume")).toBeNull();
 });
 
 test("saves weekday sources while preserving saved mixes and marking today", async () => {
@@ -310,7 +308,7 @@ test("saves weekday sources while preserving saved mixes and marking today", asy
   fireEvent.change(screen.getByLabelText("Friday"), { target: { value: "/playlists/12/items" } });
   fireEvent.click(screen.getByText("Save music settings"));
   await waitFor(() => expect(save).toHaveBeenCalledWith({
-    enabled: true, station_key: "/playlists/11/items", volume: 30,
+    enabled: true, station_key: "/playlists/11/items",
     day_sources: { ...days, friday: "/playlists/12/items" },
   }));
 });

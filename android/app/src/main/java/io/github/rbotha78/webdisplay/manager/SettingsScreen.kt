@@ -174,6 +174,26 @@ private fun DisplaySection(state: SettingsState, editor: SettingsSession, workin
                 if (!audio.unsupported) TextButton(onClick = { editor.reload(SettingsPart.AUDIO) }) { Text("Retry audio outputs") }
             }
         }
+        Text("Display volume: ${draft.audioVolume}%")
+        Slider(
+            value = draft.audioVolume.toFloat(),
+            onValueChange = { value ->
+                editor.editDisplay { it.copy(audioVolume = value.toInt().coerceIn(0, 100)) }
+            },
+            valueRange = 0f..100f,
+            steps = 19,
+            enabled = !working,
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
+        Hint("Controls carousel video and background music, including player quick controls.")
+        CheckRow(
+            "Normalize background music loudness",
+            draft.audioNormalize,
+            { value -> editor.editDisplay { it.copy(audioNormalize = value) } },
+            enabled = !working,
+            switch = true,
+        )
+        Hint("Smooths quiet and loud music without processing carousel video audio.")
         Button(onClick = editor::saveDisplay, enabled = !working && state.dirty(SettingsPart.DISPLAY)) { Text("Save display settings") }
     }
 }
@@ -395,13 +415,7 @@ private fun MusicSection(state: SettingsState, editor: SettingsSession, working:
         val playable = draft.stationKey.isNotEmpty() && (configured || draft.stationKey.startsWith("radio:"))
         CheckRow("Play background music", draft.enabled, { v -> editor.editMusic { it.copy(enabled = v) } },
             enabled = !working && (playable || draft.enabled), switch = true)
-        Text("Volume: ${draft.volume}%")
-        Slider(
-            value = draft.volume.toFloat(),
-            onValueChange = { v -> editor.editMusic { it.copy(volume = v.toInt().coerceIn(0, 100)) } },
-            valueRange = 0f..100f,
-            modifier = Modifier.widthIn(max = 480.dp),
-        )
+        Hint("Display volume is configured in the Display section.")
         Button(onClick = { editor.saveMusic() }, enabled = !working && state.dirty(SettingsPart.MUSIC)) { Text("Save music settings") }
     }
 }

@@ -16,7 +16,6 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
   const [stations, setStations] = useState<MusicStation[]>([]);
   const [station, setStation] = useState("");
   const [enabled, setEnabled] = useState(false);
-  const [volume, setVolume] = useState(30);
   const [busy, setBusy] = useState(false);
   const [builder, setBuilder] = useState<"artist" | "album" | "">("");
   const [libraries, setLibraries] = useState<MusicBrowseItem[]>([]);
@@ -56,7 +55,6 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
       setConfig(value);
       setStation(value.station_key);
       setEnabled(value.enabled);
-      setVolume(value.volume);
       setDays(value.day_sources ? { ...value.day_sources } : null);
       setRadioStations(value.radio_stations ? [...value.radio_stations] : null);
       if (configured && value.station_key.startsWith("mix:")) {
@@ -108,7 +106,7 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
     event.preventDefault();
     setBusy(true);
     try {
-      const saved = await api.saveMusicConfig({ enabled, station_key: station, volume,
+      const saved = await api.saveMusicConfig({ enabled, station_key: station,
         ...(days ? { day_sources: days } : {}), ...(radioStations ? { radio_stations: radioStations } : {}) });
       setConfig(saved);
       notify(saved.enabled ? "Background music enabled." : "Background music disabled.", "success");
@@ -373,11 +371,7 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
     </fieldset>}
     <label><input type="checkbox" checked={enabled} disabled={busy || (!enabled && !playable)}
       onChange={(event) => setEnabled(event.target.checked)} />Enable background music</label>
-    <label>Music volume
-      <input aria-label="Music volume" type="range" min={0} max={100} step={1} value={volume}
-        onChange={(event) => setVolume(Number(event.target.value))} />
-      <span>{volume}%</span>
-    </label>
+    <p className="hint">Display volume is configured in Display settings.</p>
     {config && <p role="status">Music: {config.status.state}{config.status.title ? ` — ${config.status.title}` : ""}</p>}
     {config?.status.error && <p role="alert">{config.status.error}</p>}
     {!configured && <p className="muted">Connect Plex above to discover Plex music sources.</p>}

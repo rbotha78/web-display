@@ -47,7 +47,10 @@ sealed interface PlayerCommand {
     data class Carousel(val action: CarouselAction) : PlayerCommand
     data class Music(val action: String) : PlayerCommand
     data class Like(val ratingKey: String) : PlayerCommand
+    data class Volume(val settings: MusicSettings, val volume: Int) : PlayerCommand
 }
+
+data class PlayerRequest(val path: String, val body: JSONObject, val method: String = "POST")
 
 object PlayerProtocol {
     const val MUSIC = "/api/plex/music"
@@ -66,12 +69,20 @@ object PlayerProtocol {
             json.optBoolean("transport_available", true))
     }
 
-    fun request(command: PlayerCommand): Pair<String, JSONObject> = when (command) {
-        is PlayerCommand.Carousel -> "/api/playlist/control" to JSONObject().put("action", command.action.wire)
-        is PlayerCommand.Music -> "/api/plex/music/control" to SettingsRules.musicControlPayload(command.action)
-        is PlayerCommand.Like -> "/api/plex/music/like" to SettingsRules.likePayload(
-            MusicStatus("", "", "", false, command.ratingKey, false),
+    fun request(command: PlayerCommand): PlayerRequest = when (command) {
+        is PlayerCommand.Carousel -> PlayerRequest(
+            "/api/playlist/control", JSONObject().put("action", command.action.wire),
         )
+        is PlayerCommand.Music -> PlayerRequest(
+            "/api/plex/music/control", SettingsRules.musicControlPayload(command.action),
+        )
+        is PlayerCommand.Like -> PlayerRequest("/api/plex/music/like", SettingsRules.likePayload(
+            MusicStatus("", "", "", false, command.ratingKey, false),
+        ))
+        is PlayerCommand.Volume -> {
+            require(command.volume in 0..100) { "Audio volume must be an integer from 0 to 100" }
+            PlayerRequest("/api/config", JSONObject().put("audio_volume", command.volume), "PUT")
+        }
     }
 
     fun state(responses: Map<String, Result<JSONObject>>): PlayerState {
@@ -185,6 +196,7 @@ internal class PlayerSession(
                 currentState.carousel.value?.let { it.enabled && it.available } == true
             is PlayerCommand.Music -> currentState.music.available
             is PlayerCommand.Like -> currentState.music.available && command.ratingKey.matches(Regex("[0-9]{1,20}"))
+            is PlayerCommand.Volume -> currentState.music.available && command.volume in 0..100
         }
         if (!allowed) return
         val key = "device:$id"

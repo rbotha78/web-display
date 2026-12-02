@@ -98,16 +98,33 @@ class PlayerSessionTest {
     @Test
     fun transportBodiesContainOnlyTheStrictActionOrDisplayedTrackKey() {
         CarouselAction.entries.forEach { action ->
-            val (path, body) = PlayerProtocol.request(PlayerCommand.Carousel(action))
-            assertEquals("/api/playlist/control", path)
-            assertEquals(setOf("action"), body.keys().asSequence().toSet())
-            assertEquals(action.wire, body.getString("action"))
+            val request = PlayerProtocol.request(PlayerCommand.Carousel(action))
+            assertEquals("/api/playlist/control", request.path)
+            assertEquals("POST", request.method)
+            assertEquals(setOf("action"), request.body.keys().asSequence().toSet())
+            assertEquals(action.wire, request.body.getString("action"))
         }
-        val (path, like) = PlayerProtocol.request(PlayerCommand.Like("123"))
-        assertEquals("/api/plex/music/like", path)
-        assertEquals("{\"rating_key\":\"123\"}", like.toString())
+        val like = PlayerProtocol.request(PlayerCommand.Like("123"))
+        assertEquals("/api/plex/music/like", like.path)
+        assertEquals("{\"rating_key\":\"123\"}", like.body.toString())
         assertThrows(IllegalArgumentException::class.java) { PlayerProtocol.request(PlayerCommand.Music("next")) }
         assertThrows(IllegalArgumentException::class.java) { PlayerProtocol.request(PlayerCommand.Like("")) }
+    }
+
+    @Test
+    fun volumeUsesTheDisplayConfigurationEndpoint() {
+        val settings = SettingsRules.parseMusic(music().apply {
+            put("day_sources", JSONObject().apply { SettingsRules.DAYS.forEach { put(it, "") } })
+            put("radio_stations", org.json.JSONArray())
+        })
+        val request = PlayerProtocol.request(PlayerCommand.Volume(settings, 65))
+        assertEquals("/api/config", request.path)
+        assertEquals("PUT", request.method)
+        assertEquals(setOf("audio_volume"), request.body.keys().asSequence().toSet())
+        assertEquals(65, request.body.getInt("audio_volume"))
+        assertThrows(IllegalArgumentException::class.java) {
+            PlayerProtocol.request(PlayerCommand.Volume(settings, 101))
+        }
     }
 
     @Test

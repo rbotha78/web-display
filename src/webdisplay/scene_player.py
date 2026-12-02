@@ -31,7 +31,7 @@ from .hls import MAX_VIDEO_BITRATE, resolve_video_url
 from .browser import BrowserError, PersistentBrowser, Tab
 from .scene_windows import SceneWindows
 from .display import DEFAULT_SAFE_AREA_PERCENT
-from .audio import DEFAULT_AUDIO_OUTPUT, audio_outputs, mpv_audio_options
+from .audio import DEFAULT_AUDIO_OUTPUT, DEFAULT_AUDIO_VOLUME, audio_outputs, mpv_audio_options
 from .bluetooth import is_bluetooth_output
 from .raildata import board_matches
 
@@ -262,6 +262,7 @@ class SceneRenderer:
         self.runtime = runtime
         self.mpv = mpv
         self.audio_output = DEFAULT_AUDIO_OUTPUT
+        self.audio_volume = DEFAULT_AUDIO_VOLUME
         self.music_pause = music_pause or (lambda _: None)
         self.server = SceneServer(music_status=music_status, music_art=music_art)
         self.browser = PersistentBrowser(launch_browser, self.server.url)
@@ -338,6 +339,16 @@ class SceneRenderer:
                 self._command(["set_property", "audio-device", output])
             except (OSError, ValueError):
                 LOG.warning("Could not switch video audio output")
+
+    def set_audio_volume(self, volume: int) -> None:
+        if volume == self.audio_volume:
+            return
+        self.audio_volume = volume
+        if self.ipc is not None and self.process is not None and self.process.poll() is None:
+            try:
+                self._command(["set_property", "volume", volume])
+            except (OSError, ValueError):
+                LOG.warning("Could not change video volume")
 
     def set_safe_area(self, percent: int) -> None:
         self.server.safe_area_percent = percent
@@ -483,6 +494,7 @@ class SceneRenderer:
             "--no-terminal", f"--wid={self.windows.video_id()}",
             "--vo=gpu", "--gpu-context=x11egl", "--hwdec=v4l2m2m",
             "--ao=alsa", f"--audio-device={self.audio_output}",
+            f"--volume={self.audio_volume}",
             *mpv_audio_options(self.audio_output),
             *audio_options, "--idle=yes", "--force-window=immediate",
             "--pause=yes", "--keep-open=always",

@@ -142,7 +142,7 @@ test("dashboard loads settings and saves them with the CSRF token", async () => 
     }),
     "GET /api/config": () => ({ body: { url: "https://example.com", auto_ap: false } }),
     "PUT /api/config": () => ({ body: { url: "https://example.com", auto_ap: true, safe_area_percent: 8,
-      audio_output: "alsa/plughw:CARD=Headphones,DEV=0" } }),
+      audio_output: "alsa/plughw:CARD=Headphones,DEV=0", audio_volume: 65, audio_normalize: false } }),
   });
   render(<App />);
   await openGlobalSettings();
@@ -158,6 +158,8 @@ test("dashboard loads settings and saves them with the CSRF token", async () => 
   const audio = screen.getByLabelText("Audio output") as HTMLSelectElement;
   await waitFor(() => expect(audio.disabled).toBe(false));
   fireEvent.change(audio, { target: { value: "alsa/plughw:CARD=Headphones,DEV=0" } });
+  fireEvent.change(screen.getByLabelText("Display volume"), { target: { value: "65" } });
+  fireEvent.click(screen.getByLabelText("Normalize background music loudness"));
   const check = screen.getByLabelText("Offline means") as HTMLSelectElement;
   expect(check.value).toBe("gateway");
   fireEvent.change(check, { target: { value: "internet" } });
@@ -174,6 +176,8 @@ test("dashboard loads settings and saves them with the CSRF token", async () => 
     ap_check: "internet",
     safe_area_percent: 8,
     audio_output: "alsa/plughw:CARD=Headphones,DEV=0",
+    audio_volume: 65,
+    audio_normalize: false,
   });
   expect((save.init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("token-1");
 });

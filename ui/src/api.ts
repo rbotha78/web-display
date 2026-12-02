@@ -28,6 +28,8 @@ export interface Config {
   ap_check?: "gateway" | "internet";
   safe_area_percent: number;
   audio_output: string;
+  audio_volume: number;
+  audio_normalize: boolean;
 }
 
 export const sleepDays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -385,7 +387,7 @@ export function createApi(request: ApiRequest, upload: typeof uploadUpdate | nul
     for (const [key, value] of Object.entries(query)) params.set(key, String(value));
     return request<MusicBrowseResult>("/api/plex/music/browse" + (params.size ? `?${params}` : ""));
   },
-  saveMusicConfig: (config: { enabled: boolean; station_key: string; volume: number;
+  saveMusicConfig: (config: { enabled: boolean; station_key: string; volume?: number;
     day_sources?: Record<Weekday, string>; radio_stations?: RadioStation[] }) =>
     request<MusicConfig>("/api/plex/music", "PUT", config),
   radioSearch: (query: { name?: string; tag?: string; country?: string; offset?: number }) => {

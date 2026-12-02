@@ -360,10 +360,11 @@ class DeviceManager(private val store: SecureDeviceStore) {
     }
 
     suspend fun playerControl(id: String, command: PlayerCommand, requests: PinnedHttp.RequestScope) {
-        val (path, body) = PlayerProtocol.request(command)
+        val request = PlayerProtocol.request(command)
         deviceAction(id, requests) { device ->
             PinnedHttp.requireSuccess(PinnedHttp.request(device.host, device.port, device.fingerprint,
-                "POST", path, body, bearer(device.key), timeoutMs = 10_000, requestScope = requests))
+                request.method, request.path, request.body, bearer(device.key), timeoutMs = 10_000,
+                requestScope = requests))
         }
     }
 

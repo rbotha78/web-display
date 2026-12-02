@@ -151,3 +151,48 @@ test("live radio hides like and skip but keeps pause and stop", async () => {
   expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
 });
+
+test("debounces player volume until the slider is released", async () => {
+  vi.useFakeTimers();
+  let current = playing;
+  vi.spyOn(api, "musicConfig").mockImplementation(async () => current);
+  const save = vi.spyOn(api, "saveConfig").mockImplementation(async (config) => {
+    current = { ...current, volume: config.audio_volume! };
+    return {
+      url: "", auto_ap: false, safe_area_percent: 5, audio_output: "hdmi",
+      audio_volume: config.audio_volume!, audio_normalize: true,
+    };
+  });
+  render(<MusicControls fail={vi.fn()} onEnabledChange={vi.fn()} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const slider = screen.getByRole("slider", { name: "Player volume" });
+  expect(slider.getAttribute("step")).toBe("5");
+  fireEvent.pointerDown(slider);
+  fireEvent.change(slider, { target: { value: "45" } });
+  fireEvent.change(slider, { target: { value: "60" } });
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.pointerUp(slider);
+  await act(async () => { await vi.advanceTimersByTimeAsync(199); });
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith({ audio_volume: 60 });
+  await act(async () => undefined);
+  expect(screen.getByRole("slider", { name: "Player volume" })).toHaveProperty("value", "60");
+});
+
+test("a rejected player volume save restores the last server value", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(api, "musicConfig").mockResolvedValue(playing);
+  const error = new Error("Volume update failed");
+  vi.spyOn(api, "saveConfig").mockRejectedValue(error);
+  const fail = vi.fn();
+  render(<MusicControls fail={fail} onEnabledChange={vi.fn()} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const slider = screen.getByRole("slider", { name: "Player volume" });
+  fireEvent.change(slider, { target: { value: "70" } });
+  fireEvent.pointerUp(slider);
+  await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+  expect(fail).toHaveBeenCalledWith(error);
+  expect(slider).toHaveProperty("value", "30");
+});

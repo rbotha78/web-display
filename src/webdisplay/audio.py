@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 DEFAULT_AUDIO_OUTPUT = "alsa/hdmi:CARD=vc4hdmi,DEV=0"
+DEFAULT_AUDIO_VOLUME = 30
 
 
 def validate_audio_output(value: object) -> str:
@@ -11,6 +12,18 @@ def validate_audio_output(value: object) -> str:
         r"alsa/(?:hdmi|plughw):CARD=[A-Za-z0-9_-]{1,64},DEV=[0-9]{1,2}", value
     ):
         raise ValueError("Invalid audio output")
+    return value
+
+
+def validate_audio_volume(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
+        raise ValueError("Audio volume must be an integer from 0 to 100")
+    return value
+
+
+def validate_audio_normalize(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError("Audio normalization must be true or false")
     return value
 
 

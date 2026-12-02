@@ -1,6 +1,6 @@
 # Copilot Session Handoff
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-02.
 
 ## Start Here
 
@@ -38,7 +38,8 @@ the full 497-test Python suite.
   with manifest verification, SHA-256 payload check, health-confirm rollback
 - **Background music** — Plex stations/playlists/mixes, internet radio,
   weekday sources, smart-playlist builder with rating and play-count filters
-  (including never-heard), music sync groups, automatic one-star skip rating
+  (including never-heard), bounded loudness normalization for music playback,
+  music sync groups, automatic one-star skip rating
   (best-effort, never overwrites existing ratings)
 - **PC manager settings** — separate Plex connection and background-music cards
   in device configuration, matching the independent Android settings sections
@@ -139,6 +140,61 @@ deployed to all three development displays. Physical acceptance remains open.
   manager and install the newly built Android APK to load their rebuilt clients.
   Live play-count preview/create acceptance against the configured Plex server
   remains open; deployment did not create or modify a Plex playlist.
+
+### Player volume controls
+
+- The display's floating player and the PC manager's floating and inline
+  players now include a 0-100% master volume slider in 5% steps. It controls
+  carousel video as well as background music and is configured in Global
+  display settings, not the background-music editor.
+  Dragging only updates the local preview; releasing the pointer or completing a
+  keyboard adjustment saves once after a 200 ms debounce. Cancelled gestures
+  revert to the last server value, and failed saves report the error without
+  claiming the volume changed.
+- The save targets `PUT /api/config` so background-music settings are not
+  rewritten, and is covered by the manager gateway integration test.
+- Android's home-card, sync-group and remote-view players expose the same
+  release-only 200 ms debounce and 5% steps. Volume commands send only
+  `audio_volume` to the validated `PUT /api/config` display-settings payload.
+- Full validation passed on 2026-12-02: UI typecheck, all 123 Vitest tests and
+  both Vite builds; Android unit tests, lint and debug APK assembly. The player tests cover PC gateway writes,
+  one debounced write after release, rollback/reporting after a rejected save,
+  and the Android volume PUT payload.
+- The rebuilt `index-C9_i2bro.js` and `style-Df1VfdPv.css` device assets were
+  deployed to Pi 2, Pi 3 and Zero 2 W with `--restart-kiosk`. Administration,
+  kiosk, network-supervisor and Bluetooth services are active and `/health`
+  reports OK/version 0.5.31 on every target; deployed SHA-256 hashes match the
+  repository. The matching manager JS is `manager-MwkyHTD6.js`, and the Android
+  debug APK includes the native controls. Browser drag/touch and Android touch
+  acceptance remain open.
+
+### Display audio settings
+
+- Global display settings own `audio_volume` and `audio_normalize`; existing
+  `music.volume` files migrate to the canonical display volume and old music
+  configuration writes remain compatible. The master volume is applied live to
+  carousel mpv and background music, while normalization remains music-only.
+- The persistent audio-only music mpv process conditionally applies
+  `dynaudnorm=f=250:g=15:p=0.9:m=2`, giving Plex and radio playback a steadier
+  level while limiting maximum dynamic gain to about 6 dB. Carousel/video audio is
+  unchanged.
+- Unit coverage asserts that normalization is present in the music-player
+  launch arguments. The full Python suite passed (497 tests), all three
+  development displays were redeployed, core services and `/health` are healthy,
+  and deployed `music_player.py` hashes match
+  `5d5bd0f09d0c76d8aae6a252d5f37bd4129d708c3f37ae8cc8fc061b477f6597`.
+  A generated two-second audio sample completed through the filter with mpv's
+  null output on Pi 2. Subjective listening, Bluetooth and music-sync
+  latency/quality acceptance remains open.
+- Completed 2026-12-02. Validation passed: 498 Python tests, UI typecheck and
+  all 123 Vitest tests, both Vite builds, and Android unit tests, lint and debug
+  APK assembly. Deployed with `--restart-kiosk` to Pi 2 `192.168.0.249`, Pi 3
+  `192.168.0.247` and Zero 2 W `192.168.0.246`. All four services are active and
+  `/health` reports OK/version 0.5.31. Deployed `app.py`, `music_player.py`,
+  `index-D3jyIxO6.js` and `style-Df1VfdPv.css` hashes match the repository.
+  The rebuilt manager bundle is `manager-Isn-5AOh.js`; Android APK validation is
+  complete, but browser/Android interaction, audible video/music level changes,
+  normalization quality and music-sync endurance remain open.
 
 ## Current Development Deployment
 

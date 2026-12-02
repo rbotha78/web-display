@@ -43,6 +43,7 @@ SYNC_SEEK_THRESHOLD = 0.25
 # mpv's scaletempo2 starves Bluetooth output on a Pi 2, losing time instead of gaining it.
 # 0.5% is about 9 cents, below what listeners notice, and pulls in 250 ms per 50 seconds.
 SYNC_MAX_SPEED_CHANGE = 0.005
+MUSIC_NORMALIZATION_FILTER = "lavfi=[dynaudnorm=f=250:g=15:p=0.9:m=2]"
 
 
 def sync_correction(drift: float) -> float:
@@ -88,6 +89,7 @@ class MusicPlayer:
         self.sync = {"track": None, "armed": False, "settle_at": 0.0}
         self._now_playing = {"state": "disabled", "title": "", "artist": ""}
         self.audio_output = DEFAULT_AUDIO_OUTPUT
+        self.audio_normalize = True
         self.output_delay = 0.0
         self.sleep_runtime = SleepRuntime(config_path.with_name("sleep.json"))
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -210,10 +212,12 @@ class MusicPlayer:
         if not self._output_available():
             raise OSError("Selected audio output is unavailable")
         self.ipc_path.unlink(missing_ok=True)
+        filters = [f"--af={MUSIC_NORMALIZATION_FILTER}"] if getattr(self, "audio_normalize", True) else []
         self.process = subprocess.Popen([
             self.mpv, "--no-config", "--no-terminal", "--no-video", "--idle=yes",
             "--ao=alsa", f"--audio-device={self.audio_output}", "--audio-pitch-correction=no",
             *mpv_audio_options(self.audio_output),
+            *filters,
             "--pause=yes", "--volume=0", f"--input-ipc-server={self.ipc_path}",
             # Never seek backwards; a long radio session must not retain played audio.
             "--demuxer-max-back-bytes=4MiB",
@@ -300,8 +304,9 @@ class MusicPlayer:
                         continue
                     audio_output, effective_output = self._resolve_output(settings)
                     enabled = bool(settings.get("enabled") and not self.sleep_runtime.sleeping())
+                    self.audio_normalize = settings.get("audio_normalize") is True
                     new_identity = (enabled, settings.get("station_key"),
-                                    settings.get("control_url"), audio_output)
+                                    settings.get("control_url"), audio_output, self.audio_normalize)
                     if new_identity != identity:
                         self._stop_player()
                         if endpoint:
@@ -443,9 +448,11 @@ class MusicPlayer:
                 try:
                     new_endpoint = control_url(settings["control_url"])
                     _, output = self._resolve_output(settings)
-                    if new_endpoint != endpoint:
+                    normalize = settings.get("audio_normalize") is True
+                    if new_endpoint != endpoint or normalize != self.audio_normalize:
                         self._stop_player()
                         endpoint = new_endpoint
+                        self.audio_normalize = normalize
                         self.sync["track"], failures, retry_at = None, 0, 0.0
                     self._apply_output(output)
                     if time.monotonic() < retry_at:

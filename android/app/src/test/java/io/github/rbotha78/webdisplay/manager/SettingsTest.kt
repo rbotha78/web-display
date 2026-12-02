@@ -148,6 +148,12 @@ class SettingsTest {
         assertEquals(setOf("safe_area_percent"), body.keys().asSequence().toSet())
         val check = SettingsRules.displayPayload(SettingsRules.displayDraft(server).copy(apCheck = "internet"), server)
         assertEquals("internet", check.getString("ap_check"))
+        val audio = SettingsRules.displayPayload(
+            SettingsRules.displayDraft(server).copy(audioVolume = 65, audioNormalize = false), server,
+        )
+        assertEquals(setOf("audio_volume", "audio_normalize"), audio.keys().asSequence().toSet())
+        assertEquals(65, audio.getInt("audio_volume"))
+        assertFalse(audio.getBoolean("audio_normalize"))
         assertThrows(IllegalArgumentException::class.java) { SettingsRules.displayPayload(SettingsRules.displayDraft(server), server) }
         assertThrows(IllegalArgumentException::class.java) {
             SettingsRules.displayPayload(SettingsRules.displayDraft(server).copy(safeArea = "11"), server)
@@ -161,7 +167,7 @@ class SettingsTest {
         assertEquals("mix:artist:1,2", key)
         assertEquals("artist", SettingsRules.mixKind(key))
         assertTrue(SettingsRules.validMusicSource(key))
-        assertThrows(IllegalArgumentException::class.java) { SettingsRules.musicPayload(MusicDraft(true, "", 50)) }
+        assertThrows(IllegalArgumentException::class.java) { SettingsRules.musicPayload(MusicDraft(true, "")) }
         val status = MusicStatus("playing", "Song", "", false, "99", false)
         assertEquals("99", SettingsRules.likePayload(status).getString("rating_key"))
         assertThrows(IllegalArgumentException::class.java) { SettingsRules.likePayload(status.copy(ratingKey = "")) }
@@ -233,7 +239,9 @@ class SettingsTest {
     fun musicSchedulePayloadValidatesDaysAndSourceKeys() {
         val days = SettingsRules.DAYS.associateWith { if (it == "monday") "/playlists/2/items" else "" }
         val draft = SettingsRules.musicDraft(SettingsRules.parseMusic(musicJson(days)))
-        val serialized = SettingsRules.musicPayload(draft).getJSONObject("day_sources")
+        val payload = SettingsRules.musicPayload(draft)
+        assertFalse(payload.has("volume"))
+        val serialized = payload.getJSONObject("day_sources")
         assertEquals(days, serialized.keys().asSequence().associateWith { serialized.getString(it) })
         assertFalse(SettingsRules.musicPayload(SettingsRules.musicDraft(SettingsRules.parseMusic(musicJson()))).has("day_sources"))
         assertThrows(IllegalArgumentException::class.java) {
@@ -269,7 +277,7 @@ class SettingsTest {
     @Test
     fun radioDraftAddRemoveAndLimit() {
         val station = RadioStation("12345678-1234-1234-1234-123456789abc", "Jazz", "https://example.com", "", "GB", "AAC", 128)
-        val blank = MusicDraft(false, "", 50, radioStations = emptyList())
+        val blank = MusicDraft(false, "", radioStations = emptyList())
         val added = SettingsRules.addRadioStation(blank, station)
         val key = "radio:${station.id}"
         assertEquals(key, added.stationKey)

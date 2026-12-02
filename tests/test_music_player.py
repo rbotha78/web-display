@@ -284,6 +284,12 @@ class MusicPlayerTests(unittest.TestCase):
         with patch("webdisplay.music_player.subprocess.Popen") as popen, self.assertRaises(OSError):
             player._launch()
         self.assertIn("--audio-pitch-correction=no", popen.call_args.args[0])
+        self.assertIn("--af=lavfi=[dynaudnorm=f=250:g=15:p=0.9:m=2]",
+                      popen.call_args.args[0])
+        player.audio_normalize = False
+        with patch("webdisplay.music_player.subprocess.Popen") as popen, self.assertRaises(OSError):
+            player._launch()
+        self.assertFalse(any(argument.startswith("--af=") for argument in popen.call_args.args[0]))
 
     def test_next_track_reuses_process_and_defers_loading_while_video_paused(self):
         player = self.player()

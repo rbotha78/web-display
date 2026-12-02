@@ -20,7 +20,10 @@ test("keeps home compact and routes both transports to the selected display", as
   let paused = false;
   const music = { enabled: true, station_key: "station", volume: 30,
     status: { state: "playing", title: "Current song", error: "", rating_key: "42", liked: false } };
-  const calls: { method: string; path: string; body?: { action?: string; rating_key?: string } }[] = [];
+  const calls: { method: string; path: string; body?: {
+    action?: string; rating_key?: string; volume?: number; enabled?: boolean; station_key?: string;
+    audio_volume?: number;
+  } }[] = [];
   const fetch = vi.fn(async (path: string, init: RequestInit) => {
     expect(path).toBe("/api/devices/aabbccddeeff/settings");
     expect(init.headers).toMatchObject({ "X-Manager-Token": "manager-token" });
@@ -28,6 +31,10 @@ test("keeps home compact and routes both transports to the selected display", as
     calls.push(request);
     let payload: object;
     if (request.path === "/api/plex/music") payload = music;
+    else if (request.path === "/api/config") {
+      music.volume = request.body.audio_volume;
+      payload = { audio_volume: music.volume };
+    }
     else if (request.path === "/api/playlist/status") payload = {
       failures: {}, updated: 1, enabled: true, paused, transport_supported: true,
       transport_available: true, scene_title: "Clock",
@@ -53,6 +60,11 @@ test("keeps home compact and routes both transports to the selected display", as
   expect(screen.queryByText("Open admin page")).toBeNull();
   expect(screen.queryByText("Connection")).toBeNull();
   expect(screen.getByText("Configure device")).toBeTruthy();
+  const volume = screen.getByRole("slider", { name: "Player volume" });
+  fireEvent.change(volume, { target: { value: "65" } });
+  fireEvent.pointerUp(volume);
+  await waitFor(() => expect(calls.find(call => call.path === "/api/config" &&
+    call.method === "PUT")?.body).toEqual({ audio_volume: 65 }));
   expect(calls.every(call => !call.path.includes("debug-keys"))).toBe(true);
   fireEvent.click(screen.getByText("Pause carousel"));
   expect(await screen.findByText("Carousel paused")).toBeTruthy();

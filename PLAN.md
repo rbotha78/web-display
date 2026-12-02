@@ -311,8 +311,12 @@ The dated status below and
   supports below/at-most/exactly/at-least/above comparisons, including zero for
   never-heard tracks. New playlists use random ordering and do not change display
   playback; rule editing/deletion stays in Plex.
-- Floating bottom-pinned administration music controls provide play,
-  pause/resume, stop and skip without controlling carousel video audio.
+- Display configuration owns a 0-100% master volume for carousel video and
+  background music, plus a music-only loudness-normalization toggle. Floating
+  and inline player controls expose the master volume in 5% steps; they save
+  through display configuration only after release and preserve music settings.
+  Background-music mpv applies bounded dynamic normalization only when enabled,
+  so Plex tracks and live radio use a steadier output level.
   A Like heart sets the identified current song's Plex rating to five stars,
   feeding existing rating-based smart playlists without creating another.
   Manual pause survives video handovers; stop disables saved music while

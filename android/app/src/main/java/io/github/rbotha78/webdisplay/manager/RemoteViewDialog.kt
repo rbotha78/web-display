@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -540,7 +541,9 @@ private fun RemotePlaybackControls(
     onCommand: (PlayerCommand) -> Unit,
     onReenroll: () -> Unit,
 ) {
-    val baseReady = !state.stale && !snapshot.sleeping && !player.working && !player.trustRequired
+    var volumePending by remember { mutableStateOf(false) }
+    val baseReady = !state.stale && !snapshot.sleeping && !player.working && !player.trustRequired &&
+        !volumePending
     val carousel = player.carousel.value
     val carouselReady = baseReady &&
         snapshot.mode == "carousel" &&
@@ -581,6 +584,17 @@ private fun RemotePlaybackControls(
             HorizontalDivider()
             Text("Background music", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (music != null) {
+                MusicVolumeControl(
+                    settings = music,
+                    enabled = !state.stale && !snapshot.sleeping && !player.working &&
+                        !player.trustRequired && player.music.available,
+                    working = player.working,
+                    commandError = player.commandError,
+                    onCommand = onCommand,
+                    onPendingChange = { volumePending = it },
+                )
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = { onCommand(PlayerCommand.Music(primary)) },

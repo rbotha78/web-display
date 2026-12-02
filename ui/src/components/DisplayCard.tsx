@@ -14,6 +14,8 @@ export function DisplayCard({ notify, fail }: Props) {
   const [apCheck, setApCheck] = useState<"gateway" | "internet">("gateway");
   const [safeArea, setSafeArea] = useState(5);
   const [audioOutput, setAudioOutput] = useState("alsa/hdmi:CARD=vc4hdmi,DEV=0");
+  const [audioVolume, setAudioVolume] = useState(30);
+  const [audioNormalize, setAudioNormalize] = useState(true);
   const [outputs, setOutputs] = useState<{ id: string; label: string }[]>([]);
   const [outputsLoaded, setOutputsLoaded] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -28,6 +30,8 @@ export function DisplayCard({ notify, fail }: Props) {
         setApCheck(config.ap_check ?? "gateway");
         setSafeArea(config.safe_area_percent ?? 5);
         setAudioOutput(config.audio_output ?? "alsa/hdmi:CARD=vc4hdmi,DEV=0");
+        setAudioVolume(config.audio_volume ?? 30);
+        setAudioNormalize(config.audio_normalize ?? true);
         setLoaded(true);
       })
       .catch(fail);
@@ -42,12 +46,14 @@ export function DisplayCard({ notify, fail }: Props) {
     setBusy(true);
     try {
       const config = await api.saveConfig({ url, auto_ap: autoAp, ap_check: apCheck, safe_area_percent: safeArea,
-        audio_output: audioOutput });
+        audio_output: audioOutput, audio_volume: audioVolume, audio_normalize: audioNormalize });
       setUrl(config.url);
       setAutoAp(config.auto_ap);
       setApCheck(config.ap_check ?? "gateway");
       setSafeArea(config.safe_area_percent ?? 5);
       setAudioOutput(config.audio_output ?? "alsa/hdmi:CARD=vc4hdmi,DEV=0");
+      setAudioVolume(config.audio_volume ?? 30);
+      setAudioNormalize(config.audio_normalize ?? true);
       notify("Settings saved. The display will update shortly.", "success");
     } catch (error) {
       fail(error);
@@ -82,6 +88,22 @@ export function DisplayCard({ notify, fail }: Props) {
         Bluetooth speaker takes priority; this output is used whenever the speaker is unavailable.
         Changing output restarts playback. Unavailable outputs are not replaced automatically.
         Reload this page after connecting a USB audio device.</p>
+      <label>
+        Display volume
+        <input aria-label="Display volume" type="range" min="0" max="100" step="5"
+          value={audioVolume} onChange={(event) => setAudioVolume(event.target.valueAsNumber)}
+          disabled={!loaded} />
+        <span>{audioVolume}%</span>
+      </label>
+      <p className="hint">Applies to carousel video and background music. This also controls the
+        volume sliders in the player controls.</p>
+      <label className="check">
+        <input type="checkbox" checked={audioNormalize}
+          onChange={(event) => setAudioNormalize(event.target.checked)} disabled={!loaded} />
+        <span>Normalize background music loudness</span>
+      </label>
+      <p className="hint">Smooths differences between quiet and loud music without applying
+        processing to carousel video audio.</p>
       <label>
         Web page URL
         <input

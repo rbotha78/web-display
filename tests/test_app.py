@@ -361,6 +361,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["ap_check"], "gateway")
         response, payload = self.request("PUT", "/api/config", {"ap_check": "internet"}, headers)
         self.assertEqual((response.status, payload["ap_check"]), (200, "internet"))
+        response, payload = self.request("PUT", "/api/config", {
+            "audio_volume": 65, "audio_normalize": False,
+        }, headers)
+        self.assertEqual(response.status, 200)
+        self.assertEqual((payload["audio_volume"], payload["audio_normalize"]), (65, False))
+        self.assertEqual(json.loads((Path(self.directory.name) / "playlist.json").read_text())["audio_volume"], 65)
+        music = json.loads((Path(self.directory.name) / "music.json").read_text())
+        self.assertEqual((music["volume"], music["audio_normalize"]), (65, False))
+        for invalid in (True, 65.0, -1, 101, "65"):
+            response, _ = self.request("PUT", "/api/config", {"audio_volume": invalid}, headers)
+            self.assertEqual(response.status, 400)
+        response, _ = self.request("PUT", "/api/config", {"audio_normalize": 1}, headers)
+        self.assertEqual(response.status, 400)
         response, _ = self.request("PUT", "/api/config", {"ap_check": "ping"}, headers)
         self.assertEqual(response.status, 400)
         response, _ = self.request(
@@ -473,6 +486,7 @@ class ApiTests(unittest.TestCase):
         published = json.loads(path.read_text())
         self.assertEqual(published, {**saved, "revision": published["revision"], "safe_area_percent": 5,
                                      "audio_output": "alsa/hdmi:CARD=vc4hdmi,DEV=0",
+                                     "audio_volume": 30,
                                      "control_generation": published["control_generation"]})
         self.assertTrue(published["revision"])
         self.assertEqual(path.stat().st_mode & 0o777, 0o640)

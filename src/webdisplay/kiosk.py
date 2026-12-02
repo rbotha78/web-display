@@ -22,7 +22,7 @@ from .carousel import Carousel, Playlist, Scene, validate_playlist
 from .sleep import SleepRuntime
 from .scene_player import SceneRenderer, reachable, stop_process
 from .display import DEFAULT_SAFE_AREA_PERCENT, validate_safe_area
-from .audio import DEFAULT_AUDIO_OUTPUT, validate_audio_output
+from .audio import DEFAULT_AUDIO_OUTPUT, DEFAULT_AUDIO_VOLUME, validate_audio_output, validate_audio_volume
 from . import bluetooth
 
 LOG = logging.getLogger(__name__)
@@ -469,13 +469,15 @@ def main() -> None:
             control_generation = ""
             safe_area = DEFAULT_SAFE_AREA_PERCENT
             audio_output = DEFAULT_AUDIO_OUTPUT
+            audio_volume = DEFAULT_AUDIO_VOLUME
             try:
                 published = json.loads(Path(args.playlist).read_text(encoding="utf-8"))
                 playlist = validate_playlist(published, allow_runtime=True)
                 safe_area = validate_safe_area(published.get("safe_area_percent", DEFAULT_SAFE_AREA_PERCENT))
                 audio_output = validate_audio_output(published.get("audio_output", DEFAULT_AUDIO_OUTPUT))
+                audio_volume = validate_audio_volume(published.get("audio_volume", DEFAULT_AUDIO_VOLUME))
                 control_generation = published.get("control_generation", "")
-                revision = f"{published.get('revision', '')}:{safe_area}:{audio_output}:{control_generation}"
+                revision = f"{published.get('revision', '')}:{safe_area}:{audio_output}:{audio_volume}:{control_generation}"
                 playlist_error = False
             except FileNotFoundError:
                 playlist = Playlist(enabled=False, scenes=[])
@@ -506,6 +508,7 @@ def main() -> None:
                     audio_output, Path(args.playlist).with_name("bluetooth.json"),
                     Path(args.playlist).with_name("bluetooth-status.json"),
                 )[0])
+                renderer.set_audio_volume(audio_volume)
                 if carousel is None or playlist != previous_playlist or revision != previous_revision:
                     if carousel:
                         carousel.stop()

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,13 +18,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,6 +44,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private val SyncImage = ImageVector.Builder(
     name = "Sync",
@@ -102,13 +112,91 @@ internal fun PlaybackSyncIndicator(refreshing: Boolean, working: Boolean) {
 }
 
 @Composable
+internal fun MusicVolumeControl(
+    settings: MusicSettings,
+    enabled: Boolean,
+    working: Boolean,
+    commandError: String?,
+    onCommand: (PlayerCommand) -> Unit,
+    onPendingChange: (Boolean) -> Unit,
+) {
+    var draft by remember(settings.volume, settings.stationKey, settings.enabled) {
+        mutableFloatStateOf(settings.volume.toFloat())
+    }
+    var submitted by remember { mutableStateOf<Int?>(null) }
+    var sent by remember { mutableStateOf(false) }
+    var sawWorking by remember { mutableStateOf(false) }
+    var baselineError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var debounce by remember { mutableStateOf<Job?>(null) }
+
+    fun clearPending() {
+        draft = settings.volume.toFloat()
+        submitted = null
+        sent = false
+        sawWorking = false
+        baselineError = null
+        onPendingChange(false)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            debounce?.cancel()
+            onPendingChange(false)
+        }
+    }
+
+    LaunchedEffect(working, commandError, settings.volume, submitted, sent) {
+        if (submitted == null || !sent) return@LaunchedEffect
+        if (working) {
+            sawWorking = true
+        } else if (settings.volume == submitted || sawWorking || commandError != baselineError) {
+            clearPending()
+        }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Volume")
+        Slider(
+            value = draft,
+            onValueChange = { value ->
+                debounce?.cancel()
+                draft = value
+                onPendingChange(true)
+            },
+            onValueChangeFinished = {
+                debounce?.cancel()
+                val volume = draft.roundToInt()
+                if (volume == settings.volume) {
+                    clearPending()
+                } else {
+                    submitted = volume
+                    debounce = scope.launch {
+                        delay(200)
+                        baselineError = commandError
+                        sent = true
+                        onCommand(PlayerCommand.Volume(settings, volume))
+                    }
+                }
+            },
+            valueRange = 0f..100f,
+            steps = 19,
+            enabled = enabled && !sent,
+            modifier = Modifier.weight(1f),
+        )
+        Text("${draft.roundToInt()}%")
+    }
+}
+
+@Composable
 internal fun PlayerControls(
     player: PlayerState,
     enabled: Boolean,
     onCommand: (PlayerCommand) -> Unit,
     onReenroll: () -> Unit,
 ) {
-    val available = enabled && !player.working && !player.trustRequired
+    var volumePending by remember { mutableStateOf(false) }
+    val available = enabled && !player.working && !player.trustRequired && !volumePending
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Background music", style = MaterialTheme.typography.titleSmall)
         val music = player.music.value
@@ -125,6 +213,14 @@ internal fun PlayerControls(
                 if (status.title.isNotBlank()) Text(status.title, style = MaterialTheme.typography.bodyMedium)
                 if (status.title.isNotBlank() && status.artist.isNotBlank()) Text(status.artist, style = MaterialTheme.typography.bodySmall)
                 if (status.error.isNotBlank()) Text(status.error, color = MaterialTheme.colorScheme.error)
+                MusicVolumeControl(
+                    settings = music,
+                    enabled = enabled && player.music.available && !player.trustRequired,
+                    working = player.working,
+                    commandError = player.commandError,
+                    onCommand = onCommand,
+                    onPendingChange = { volumePending = it },
+                )
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -200,7 +296,8 @@ internal fun GroupPlayer(
     val leader = leaders.firstOrNull { it.id == selectedId } ?: leaders.first()
     val player = players[leader.id] ?: PlayerState()
     val music = player.music.value
-    val ready = !player.working && !player.trustRequired && player.music.available
+    var volumePending by remember(leader.id) { mutableStateOf(false) }
+    val ready = !player.working && !player.trustRequired && player.music.available && !volumePending
     fun label(device: DeviceStatus) = device.name + " group" +
         device.musicSync.members.size.let { if (it > 0) " (+$it)" else "" }
     Surface(
@@ -239,6 +336,16 @@ internal fun GroupPlayer(
                     if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            if (music != null && player.music.available) {
+                MusicVolumeControl(
+                    settings = music,
+                    enabled = !player.working && !player.trustRequired,
+                    working = player.working,
+                    commandError = player.commandError,
+                    onCommand = { onCommand(leader.id, it) },
+                    onPendingChange = { volumePending = it },
+                )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val primary = music?.let(SettingsRules::primaryMusicAction) ?: "play"

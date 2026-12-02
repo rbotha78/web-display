@@ -4,8 +4,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class DisplayConfig(val url: String, val autoAp: Boolean, val safeAreaPercent: Int, val audioOutput: String, val apCheck: String = "gateway")
-data class DisplayDraft(val url: String, val autoAp: Boolean, val safeArea: String, val audioOutput: String, val apCheck: String = "gateway")
+data class DisplayConfig(
+    val url: String, val autoAp: Boolean, val safeAreaPercent: Int, val audioOutput: String,
+    val audioVolume: Int = 30, val audioNormalize: Boolean = true, val apCheck: String = "gateway",
+)
+data class DisplayDraft(
+    val url: String, val autoAp: Boolean, val safeArea: String, val audioOutput: String,
+    val audioVolume: Int = 30, val audioNormalize: Boolean = true, val apCheck: String = "gateway",
+)
 data class AudioOutput(val id: String, val label: String)
 data class BluetoothStatus(
     val supported: Boolean,
@@ -54,7 +60,7 @@ data class MusicSettings(
     val radioStations: List<RadioStation>? = null,
 )
 data class MusicDraft(
-    val enabled: Boolean, val stationKey: String, val volume: Int,
+    val enabled: Boolean, val stationKey: String,
     val daySources: Map<String, String> = SettingsRules.DAYS.associateWith { "" },
     val supportsDaySources: Boolean = false,
     val radioStations: List<RadioStation>? = null,
@@ -165,6 +171,7 @@ object SettingsRules {
 
     fun parseDisplay(json: JSONObject): DisplayConfig = parsing("display settings") {
         DisplayConfig(json.str("url"), json.bool("auto_ap"), json.int("safe_area_percent"), json.str("audio_output"),
+            json.optInt("audio_volume", 30), json.optBoolean("audio_normalize", true),
             json.opt("ap_check") as? String ?: "gateway")
     }
 
@@ -392,10 +399,11 @@ object SettingsRules {
     // ---------- Drafts ----------
 
     fun displayDraft(config: DisplayConfig) =
-        DisplayDraft(config.url, config.autoAp, config.safeAreaPercent.toString(), config.audioOutput, config.apCheck)
+        DisplayDraft(config.url, config.autoAp, config.safeAreaPercent.toString(), config.audioOutput,
+            config.audioVolume, config.audioNormalize, config.apCheck)
     fun plexDraft(settings: PlexSettings) = PlexDraft(settings.serverUrl, settings.defaultBitrate.toString())
     fun musicDraft(settings: MusicSettings) = MusicDraft(
-        settings.enabled, settings.stationKey, settings.volume, settings.daySources, settings.supportsDaySources, settings.radioStations,
+        settings.enabled, settings.stationKey, settings.daySources, settings.supportsDaySources, settings.radioStations,
     )
     fun railDraft(settings: RailSettings) = RailDraft("", "", settings.refreshSeconds.toString())
     fun weatherDraft(settings: WeatherSettings) = WeatherDraft(settings.city, settings.country)
@@ -433,6 +441,9 @@ object SettingsRules {
         if (draft.apCheck != server.apCheck) body.put("ap_check", draft.apCheck)
         if (safeArea != server.safeAreaPercent) body.put("safe_area_percent", safeArea)
         if (draft.audioOutput != server.audioOutput) body.put("audio_output", draft.audioOutput)
+        require(draft.audioVolume in 0..100) { "Audio volume must be an integer from 0 to 100" }
+        if (draft.audioVolume != server.audioVolume) body.put("audio_volume", draft.audioVolume)
+        if (draft.audioNormalize != server.audioNormalize) body.put("audio_normalize", draft.audioNormalize)
         require(body.length() > 0) { "No display settings changed" }
         return body
     }
@@ -472,12 +483,11 @@ object SettingsRules {
     fun plexClearPayload(): JSONObject = JSONObject().put("server_url", "").put("clear_token", true)
 
     fun musicPayload(draft: MusicDraft): JSONObject {
-        require(draft.volume in 0..100) { "Music volume must be an integer from 0 to 100" }
         require(draft.stationKey.isEmpty() || validMusicSource(draft.stationKey)) {
             "Select a Plex or radio music source"
         }
         require(!draft.enabled || draft.stationKey.isNotEmpty()) { "Select a music source before enabling playback" }
-        val body = JSONObject().put("enabled", draft.enabled).put("station_key", draft.stationKey).put("volume", draft.volume)
+        val body = JSONObject().put("enabled", draft.enabled).put("station_key", draft.stationKey)
         if (draft.supportsDaySources) {
             require(draft.daySources.keys == DAYS.toSet()) { "Music schedule must contain exactly seven weekdays" }
             val days = JSONObject()

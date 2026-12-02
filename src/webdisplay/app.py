@@ -36,7 +36,10 @@ from .carousel import (
     validate_url,
 )
 from .display import DEFAULT_SAFE_AREA_PERCENT, validate_safe_area
-from .audio import DEFAULT_AUDIO_OUTPUT, audio_outputs, validate_audio_output
+from .audio import (
+    DEFAULT_AUDIO_OUTPUT, DEFAULT_AUDIO_VOLUME, audio_outputs,
+    validate_audio_normalize, validate_audio_output, validate_audio_volume,
+)
 from . import bluetooth
 from .hostname_helper import validate_hostname
 from .network import (
@@ -103,6 +106,7 @@ class ConfigStore:
                 return {"url": "", "password": None, "auto_ap": False, "ap_check": DEFAULT_AP_CHECK,
                         "safe_area_percent": DEFAULT_SAFE_AREA_PERCENT,
                         "audio_output": DEFAULT_AUDIO_OUTPUT,
+                        "audio_volume": DEFAULT_AUDIO_VOLUME, "audio_normalize": True,
                         "bluetooth": bluetooth.validate_bluetooth_config({}),
                         "api_keys": [], "playlist": {"enabled": False, "scenes": []},
                         "plex_server_url": "", "plex_token": "", "plex_client_identifier": "",
@@ -114,12 +118,17 @@ class ConfigStore:
                         "weather": validate_weather_config({})}
             with self.path.open(encoding="utf-8") as stream:
                 data = json.load(stream)
+            music = validate_music(data.get("music", {}))
+            audio_volume = validate_audio_volume(data.get("audio_volume", music["volume"]))
+            music["volume"] = audio_volume
             return {
                 "url": validate_url(data.get("url", "")),
                 "password": data.get("password"),
                 "auto_ap": data.get("auto_ap") is True,
                 "ap_check": data.get("ap_check") if data.get("ap_check") in AP_CHECKS else DEFAULT_AP_CHECK,
                 "audio_output": validate_audio_output(data.get("audio_output", DEFAULT_AUDIO_OUTPUT)),
+                "audio_volume": audio_volume,
+                "audio_normalize": validate_audio_normalize(data.get("audio_normalize", True)),
                 "bluetooth": bluetooth.validate_bluetooth_config(data.get("bluetooth", {})),
                 "safe_area_percent": validate_safe_area(
                     data.get("safe_area_percent", DEFAULT_SAFE_AREA_PERCENT)
@@ -133,7 +142,7 @@ class ConfigStore:
                 "plex_default_bitrate_kbps": validate_plex_bitrate(
                     data.get("plex_default_bitrate_kbps", DEFAULT_PLEX_BITRATE_KBPS)
                 ),
-                "music": validate_music(data.get("music", {})),
+                "music": music,
                 "music_sync": music_sync.validate_stored_sync(data.get("music_sync")),
                 "sleep": validate_schedule(data.get("sleep", default_schedule())),
                 "sleep_wake_until": validate_wake_until(data.get("sleep_wake_until")),
@@ -163,6 +172,10 @@ class ConfigStore:
             data["auto_ap"] = validate_flag(data.get("auto_ap", False))
             data["ap_check"] = validate_ap_check(data.get("ap_check", DEFAULT_AP_CHECK))
             data["audio_output"] = validate_audio_output(data.get("audio_output", DEFAULT_AUDIO_OUTPUT))
+            data["audio_volume"] = validate_audio_volume(
+                data.get("audio_volume", data.get("music", {}).get("volume", DEFAULT_AUDIO_VOLUME))
+            )
+            data["audio_normalize"] = validate_audio_normalize(data.get("audio_normalize", True))
             data["bluetooth"] = bluetooth.validate_bluetooth_config(data.get("bluetooth", {}))
             data["safe_area_percent"] = validate_safe_area(
                 data.get("safe_area_percent", DEFAULT_SAFE_AREA_PERCENT)
@@ -174,6 +187,7 @@ class ConfigStore:
                 data.get("plex_default_bitrate_kbps", DEFAULT_PLEX_BITRATE_KBPS)
             )
             data["music"] = validate_music(data.get("music", {}))
+            data["music"]["volume"] = data["audio_volume"]
             data["music_sync"] = music_sync.validate_stored_sync(data.get("music_sync"))
             data["sleep"] = validate_schedule(data.get("sleep", default_schedule()))
             data["sleep_wake_until"] = validate_wake_until(data.get("sleep_wake_until"))
@@ -460,6 +474,7 @@ class Application:
                     "revision": config.get("playlist_revision", ""),
                     "safe_area_percent": config["safe_area_percent"],
                     "audio_output": config["audio_output"],
+                    "audio_volume": config["audio_volume"],
                     "control_generation": self.carousel_control["generation"],
                 }) + "\n",
                 mode=0o640,
@@ -497,7 +512,8 @@ class Application:
         self.music.close()
 
     def music_config(self) -> dict[str, object]:
-        settings = self.config.load()["music"]
+        config = self.config.load()
+        settings = {**config["music"], "volume": config["audio_volume"]}
         day, source = active_source(settings, self.music.clock())
         return {**settings, "active_day": day, "active_station_key": source,
                 "status": self.music.get_status()}
@@ -506,6 +522,8 @@ class Application:
         runtime = self.music.configure(config["music"], (config["plex_server_url"], config["plex_token"]),
                                        config["music_sync"])
         runtime["audio_output"] = config["audio_output"]
+        runtime["volume"] = config["audio_volume"]
+        runtime["audio_normalize"] = config["audio_normalize"]
         atomic_write(self.target_path.with_name("music.json"), json.dumps(runtime) + "\n", mode=0o640)
 
     def control_music(self, value: dict) -> dict[str, object]:
@@ -618,10 +636,16 @@ class Application:
 
     def save_music_config(self, value: object) -> dict[str, object]:
         with self.publish_lock:
-            current = self.config.load()["music"]
+            current_config = self.config.load()
+            current = {**current_config["music"], "volume": current_config["audio_volume"]}
             if isinstance(value, dict):
                 # Older managers omit weekday sources and radio stations; keep the saved values.
-                value = {"day_sources": current["day_sources"], "radio_stations": current["radio_stations"], **value}
+                value = {
+                    "volume": current["volume"],
+                    "day_sources": current["day_sources"],
+                    "radio_stations": current["radio_stations"],
+                    **value,
+                }
             settings = validate_music(value)
             if settings["station_key"] and (settings["enabled"] or
                     settings["station_key"] != current["station_key"]):
@@ -633,7 +657,7 @@ class Application:
             added = [station["id"] for station in settings["radio_stations"] if station["id"] not in known]
             if added:
                 threading.Thread(target=lambda: [radio.register_click(item) for item in added], daemon=True).start()
-            self.config.update(music=settings)
+            self.config.update(music=settings, audio_volume=settings["volume"])
             config = self.config.load()
             self._publish_music(config)
         return self.music_config()
@@ -1319,7 +1343,9 @@ def make_handler(app: Application) -> type[BaseHTTPRequestHandler]:
                     HTTPStatus.OK,
                     {"url": config["url"], "auto_ap": config["auto_ap"], "ap_check": config["ap_check"],
                      "safe_area_percent": config["safe_area_percent"],
-                     "audio_output": config["audio_output"]},
+                     "audio_output": config["audio_output"],
+                     "audio_volume": config["audio_volume"],
+                     "audio_normalize": config["audio_normalize"]},
                 )
                 return
             if self.path == "/api/sleep":
@@ -1803,6 +1829,10 @@ def make_handler(app: Application) -> type[BaseHTTPRequestHandler]:
                     }:
                         raise ValueError("Selected audio output is unavailable")
                     changes["audio_output"] = output
+                if "audio_volume" in body:
+                    changes["audio_volume"] = validate_audio_volume(body["audio_volume"])
+                if "audio_normalize" in body:
+                    changes["audio_normalize"] = validate_audio_normalize(body["audio_normalize"])
                 if not changes:
                     raise ValueError("No settings supplied")
                 config = app.config.update(**changes)
@@ -1811,7 +1841,9 @@ def make_handler(app: Application) -> type[BaseHTTPRequestHandler]:
                     HTTPStatus.OK,
                     {"url": config["url"], "auto_ap": config["auto_ap"], "ap_check": config["ap_check"],
                      "safe_area_percent": config["safe_area_percent"],
-                     "audio_output": config["audio_output"]},
+                     "audio_output": config["audio_output"],
+                     "audio_volume": config["audio_volume"],
+                     "audio_normalize": config["audio_normalize"]},
                 )
             except ValueError as error:
                 self._json(HTTPStatus.BAD_REQUEST, {"error": str(error)})

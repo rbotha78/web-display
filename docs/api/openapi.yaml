@@ -302,6 +302,16 @@ paths:
                 audio_output:
                   type: string
                   description: Audio output device (e.g., "hdmi", "alsa:1,0")
+                audio_volume:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  default: 30
+                  description: Master volume for carousel video and background music
+                audio_normalize:
+                  type: boolean
+                  default: true
+                  description: Apply loudness normalization to background music only
       responses:
         "200":
           description: Configuration updated
@@ -1471,6 +1481,16 @@ components:
         audio_output:
           type: string
           description: Audio output device identifier
+        audio_volume:
+          type: integer
+          minimum: 0
+          maximum: 100
+          default: 30
+          description: Master volume for carousel video and background music
+        audio_normalize:
+          type: boolean
+          default: true
+          description: Apply loudness normalization to background music only
 
     SleepConfig:
       type: object

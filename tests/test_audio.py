@@ -50,3 +50,20 @@ class AudioTests(unittest.TestCase):
                     store.update(audio_output=invalid)
             self.assertEqual(store.load()["audio_output"], output)
             self.assertEqual(validate_audio_output(output), output)
+
+    def test_audio_volume_migrates_from_music_and_normalization_is_boolean(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text('{"url": "", "music": {"volume": 65}}')
+            store = ConfigStore(path)
+            self.assertEqual(store.load()["audio_volume"], 65)
+            self.assertTrue(store.load()["audio_normalize"])
+            store.update(audio_volume=35, audio_normalize=False)
+            reloaded = ConfigStore(path).load()
+            self.assertEqual((reloaded["audio_volume"], reloaded["audio_normalize"]), (35, False))
+            for invalid in (-1, 101, True, 35.5, "35", None):
+                with self.subTest(volume=invalid), self.assertRaises(ValueError):
+                    store.update(audio_volume=invalid)
+            for invalid in (0, 1, "true", None):
+                with self.subTest(normalize=invalid), self.assertRaises(ValueError):
+                    store.update(audio_normalize=invalid)
