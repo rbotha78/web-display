@@ -43,7 +43,9 @@ SYNC_SEEK_THRESHOLD = 0.25
 # mpv's scaletempo2 starves Bluetooth output on a Pi 2, losing time instead of gaining it.
 # 0.5% is about 9 cents, below what listeners notice, and pulls in 250 ms per 50 seconds.
 SYNC_MAX_SPEED_CHANGE = 0.005
-MUSIC_NORMALIZATION_FILTER = "lavfi=[dynaudnorm=f=250:g=15:p=0.9:m=2]"
+# Analyze a much longer window and limit gain so quiet passages do not pump or
+# continuously fade as the adaptive normalizer tracks the local waveform.
+MUSIC_NORMALIZATION_FILTER = "lavfi=[dynaudnorm=f=3000:g=31:p=0.9:m=1.25]"
 
 
 def sync_correction(drift: float) -> float:

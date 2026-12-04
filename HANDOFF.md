@@ -210,9 +210,9 @@ deployed to all three development displays. Physical acceptance remains open.
   configuration writes remain compatible. The master volume is applied live to
   carousel mpv and background music, while normalization remains music-only.
 - The persistent audio-only music mpv process conditionally applies
-  `dynaudnorm=f=250:g=15:p=0.9:m=2`, giving Plex and radio playback a steadier
-  level while limiting maximum dynamic gain to about 6 dB. Carousel/video audio is
-  unchanged.
+  `dynaudnorm=f=3000:g=31:p=0.9:m=1.25`, using a roughly 60-second analysis
+  window and about 2 dB maximum gain to avoid the repeated fade/pump behavior
+  reported with the shorter window. Carousel/video audio is unchanged.
 - Unit coverage asserts that normalization is present in the music-player
   launch arguments. The full Python suite passed (497 tests), all three
   development displays were redeployed, core services and `/health` are healthy,
@@ -230,6 +230,13 @@ deployed to all three development displays. Physical acceptance remains open.
   The rebuilt manager bundle is `manager-Isn-5AOh.js`; Android APK validation is
   complete, but browser/Android interaction, audible video/music level changes,
   normalization quality and music-sync endurance remain open.
+- 2026-12-02 normalization follow-up: after audible reports of certain tracks
+  repeatedly fading in/out, changed the optional filter from a 5-second window
+  with 2x maximum gain to a 60-second window with 1.25x maximum gain. The full
+  498-test Python suite passed, mpv processed a generated WAV through the filter
+  on Pi 2, and all three development displays were redeployed and verified with
+  matching `music_player.py` hash `9f5f028ef75a23d8b6f556f83df214d622395219798a8bfdf84544b641f9e2ed`.
+  Listening acceptance for the affected tracks remains open.
 - Release 0.5.32 contains the centralized display-audio settings and manager
   volume controls. Release metadata matches in `pyproject.toml` and
   `web-display-release`; the required full Python, UI and Android validation

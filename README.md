@@ -80,7 +80,7 @@ Open the display's HTTPS address to access:
 - **Carousel** — configure ordered scenes (web, dashboard, video, train,
   weather, now-playing music)
 - **Global display audio** — master volume for carousel video and background
-  music, plus optional bounded loudness normalization for music. The display and
+  music, plus optional slow-window, gain-limited loudness normalization for music. The display and
   both managers expose release-to-save volume controls in 5% steps.
 - **Background music** — Plex library radio, internet radio, a smart playlist
   builder with decade, genre, mood, rating and play-count filters (including

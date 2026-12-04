@@ -315,8 +315,9 @@ The dated status below and
   background music, plus a music-only loudness-normalization toggle. Floating
   and inline player controls expose the master volume in 5% steps; they save
   through display configuration only after release and preserve music settings.
-  Background-music mpv applies bounded dynamic normalization only when enabled,
-  so Plex tracks and live radio use a steadier output level.
+  Background-music mpv applies slow-window normalization with tightly limited
+  gain only when enabled, avoiding rapid volume pumping while giving Plex tracks
+  and live radio a steadier output level.
   A Like heart sets the identified current song's Plex rating to five stars,
   feeding existing rating-based smart playlists without creating another.
   Manual pause survives video handovers; stop disables saved music while

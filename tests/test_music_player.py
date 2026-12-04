@@ -284,7 +284,7 @@ class MusicPlayerTests(unittest.TestCase):
         with patch("webdisplay.music_player.subprocess.Popen") as popen, self.assertRaises(OSError):
             player._launch()
         self.assertIn("--audio-pitch-correction=no", popen.call_args.args[0])
-        self.assertIn("--af=lavfi=[dynaudnorm=f=250:g=15:p=0.9:m=2]",
+        self.assertIn("--af=lavfi=[dynaudnorm=f=3000:g=31:p=0.9:m=1.25]",
                       popen.call_args.args[0])
         player.audio_normalize = False
         with patch("webdisplay.music_player.subprocess.Popen") as popen, self.assertRaises(OSError):
