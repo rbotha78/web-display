@@ -330,7 +330,12 @@ The dated status below and
   train/forecast/URL metadata remains below it.
   Settings use enrolled, fingerprint-pinned connections and retain manager-key
   permissions. Drafts remain local until explicit save/apply; opening an external
-  administration page remains an optional fallback.
+  administration page remains an optional fallback. The Android manager runs a
+  permission-gated foreground music notification with Play/Pause, Skip, Like
+  and Stop controls over the same pinned transport while the app is in the
+  background. Android 16+ requests Live Update promotion for active or paused
+  playback, subject to user/OEM support; older versions use `MediaStyle`.
+  Notification volume controls are not in scope; volume remains in the app.
 - Both manager home screens now focus on display identity, music playback status
   and inline music/carousel controls. Configuration and maintenance are secondary.
   Carousel pause/resume also controls native video, and Next preserves pause;

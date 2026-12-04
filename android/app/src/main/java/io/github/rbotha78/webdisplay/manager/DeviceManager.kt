@@ -368,6 +368,20 @@ class DeviceManager(private val store: SecureDeviceStore) {
         }
     }
 
+    suspend fun musicStatus(id: String, requests: PinnedHttp.RequestScope): MusicSettings =
+        deviceAction(id, requests) { device ->
+            val reply = PinnedHttp.request(
+                device.host, device.port, device.fingerprint, "GET", PlayerProtocol.MUSIC,
+                headers = bearer(device.key), timeoutMs = 5_000, requestScope = requests,
+            )
+            if (reply.status == 401) {
+                throw DeviceRequestException(
+                    "The device rejected this manager's key. Enrol the device again.", 401,
+                )
+            }
+            SettingsRules.parseMusic(PinnedHttp.requireSuccess(reply))
+        }
+
     suspend fun updateAll(): List<UpdateOutcome> {
         val saved = devices()
         val gate = Semaphore(4)

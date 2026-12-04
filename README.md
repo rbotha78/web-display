@@ -103,8 +103,19 @@ width on both the display's own screen and in the PC manager.
 
 ### Android Manager
 
-Build and sideload the debug APK from `android/`. Supports the same operations
-as the PC manager with native Jetpack Compose UI.
+Build and sideload the debug APK from `android/`. The native Jetpack Compose
+manager provides enrolled-display management, configuration, remote view and
+music/carousel controls. On Android 13 and newer, it requests notification
+permission. The notification polls enrolled displays every five seconds and
+follows the preferred active music player over the same certificate-pinned
+manager connection used in the app.
+
+The notification provides Play/Pause, Skip (Plex sources only), Like (for an
+unliked Plex track) and Stop. On Android 16 and newer it requests Live Update
+promotion only while music is active or paused; promotion remains subject to
+the user's Android Live Update setting and OEM support. Earlier Android
+versions use a persistent `MediaStyle` notification. A volume slider is not
+provided in either notification form; volume remains available in the app.
 
 ## Architecture
 

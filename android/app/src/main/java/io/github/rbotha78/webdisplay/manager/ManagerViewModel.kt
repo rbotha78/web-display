@@ -115,6 +115,7 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         id
     }, onSuccess = {
         success(it)
+        MusicNotificationService.start(getApplication())
         refresh()
     })
 

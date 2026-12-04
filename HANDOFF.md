@@ -1,6 +1,6 @@
 # Copilot Session Handoff
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-04.
 
 ## Start Here
 
@@ -46,9 +46,44 @@ the full 497-test Python suite.
 - **Carousel transport** — Pause/Resume/Next via manager, heartbeat-gated
 - **Remote view** — display-shaped reconstruction with sleep state
 - **Android manager** — native settings editors, compact home cards,
-  interactive preview with guarded controls
+  interactive preview with guarded controls, plus persistent background music
+  notification/Live Update transport actions
 - **Bluetooth speakers** — pair/connect, live output switching, wired fallback
 - **Weekly sleep** — per-day schedule with temporary wake override
+
+## Current Iteration: Android Persistent Music Notification (Implemented)
+
+**Status:** Implemented and locally validated. No physical Android interaction
+or battery/endurance acceptance has been performed.
+
+**Changes made:**
+- Added `MusicNotificationService`, a permission-gated Android foreground service
+  that polls enrolled, certificate-pinned displays every five seconds through
+  the existing device transport and shows the selected player's title, artist,
+  state and display name.
+- The notification prefers an active player, otherwise retains the remembered
+  display when possible. It offers Play/Pause, Skip (Plex only), Like (for an
+  unliked Plex track with a valid rating key) and Stop. Like is ordered before
+  Stop so it remains in the limited expanded action row. Failed, untrusted or
+  rejected connections remove stale controls.
+- Android 16+ requests Live Update promotion only during active or paused
+  playback, using a standard eligible notification style. Actual promotion
+  depends on the user's Live Update setting and OEM support; earlier Android
+  versions use `MediaStyle`. The notification has no volume slider; volume
+  adjustment remains in the in-app player.
+- Added Android 13+ notification permission handling, foreground/media-playback
+  manifest declarations, startup after enrollment and focused selection/content
+  unit coverage. The service stops when enrollment is empty or notification
+  permission is revoked.
+- `README.md` documents the Android background controls.
+
+**Validation:** `cd android && ./gradlew --no-daemon testDebugUnitTest lintDebug
+assembleDebug` passed on 2026-12-04. The debug APK is
+`android/app/build/outputs/apk/debug/web-display-manager.apk` (SHA-256
+`f02e5ac1d47c368425353cae66d2309396ed4f6a66b833dce33cb976e334161c`).
+Installation, notification permission and Live Update UX, Android vendor
+background-service behavior, actual action visibility/promotion, and
+long-running/battery acceptance remain open.
 
 ## Current Iteration: Skip-Rating (Implemented and Deployed)
 

@@ -1,0 +1,108 @@
+package io.github.rbotha78.webdisplay.manager
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MusicNotificationTest {
+    private fun music(
+        enabled: Boolean = true,
+        state: String = "playing",
+        paused: Boolean = false,
+        title: String = "Song",
+        artist: String = "Band",
+        source: String = "plex",
+    ) = MusicSettings(
+        enabled = enabled,
+        stationKey = "/playlists/1/items",
+        volume = 50,
+        status = MusicStatus(state, title, "", paused, "12", false, artist, source),
+    )
+
+    @Test
+    fun selectionPrefersTheCurrentActivePlayerThenAnyActivePlayer() {
+        val entries = listOf(
+            MusicNotificationEntry("one", "One", music(enabled = false, state = "stopped", title = "")),
+            MusicNotificationEntry("two", "Two", music()),
+            MusicNotificationEntry("three", "Three", music(paused = true)),
+        )
+        assertEquals("three", MusicNotificationRules.select(entries, "one")!!.deviceId)
+        assertEquals("three", MusicNotificationRules.select(entries, "missing")!!.deviceId)
+        assertEquals("three", MusicNotificationRules.select(entries, "three")!!.deviceId)
+    }
+
+    @Test
+    fun unavailablePlayersRemainSelectableWithoutOfferingControls() {
+        val entries = listOf(
+            MusicNotificationEntry("one", "One", music = music(enabled = false), error = "Offline"),
+            MusicNotificationEntry("two", "Two", error = "Trust changed"),
+        )
+        val selected = MusicNotificationRules.select(entries, "two")
+        assertEquals("two", selected!!.deviceId)
+        val content = MusicNotificationRules.content(selected)
+        assertEquals("Trust changed", content.detail)
+        assertNull(content.primaryAction)
+        assertFalse(content.canSkip)
+        assertFalse(content.canStop)
+        assertNull(content.likeRatingKey)
+    }
+
+    @Test
+    fun usablePlayerReplacesAnUnavailablePreferredPlayer() {
+        val entries = listOf(
+            MusicNotificationEntry("one", "One", music = music(), error = "Offline"),
+            MusicNotificationEntry("two", "Two", music = music(enabled = false)),
+        )
+        assertEquals("two", MusicNotificationRules.select(entries, "one")!!.deviceId)
+    }
+
+    @Test
+    fun contentMapsPrimaryActionAndRadioRestrictions() {
+        val playing = MusicNotificationRules.content(
+            MusicNotificationEntry("one", "Kitchen", music(source = "radio")),
+        )
+        assertEquals("Song", playing.title)
+        assertEquals("Band · Playing", playing.detail)
+        assertEquals("pause", playing.primaryAction)
+        assertFalse(playing.canSkip)
+        assertTrue(playing.canStop)
+        assertNull(playing.likeRatingKey)
+        assertTrue(playing.requestPromoted)
+
+        val stopped = MusicNotificationRules.content(
+            MusicNotificationEntry(
+                "one",
+                "Kitchen",
+                music(enabled = false, state = "stopped", title = "", artist = ""),
+            ),
+        )
+        assertEquals("play", stopped.primaryAction)
+        assertEquals("Music stopped", stopped.title)
+        assertFalse(stopped.canStop)
+        assertNull(stopped.likeRatingKey)
+        assertFalse(stopped.requestPromoted)
+    }
+
+    @Test
+    fun likeActionIsAvailableOnlyForUnlikedPlexTracks() {
+        val available = MusicNotificationRules.content(
+            MusicNotificationEntry("one", "Kitchen", music()),
+        )
+        assertEquals("12", available.likeRatingKey)
+        assertTrue(available.requestPromoted)
+
+        val liked = MusicSettings(
+            enabled = true,
+            stationKey = "/playlists/1/items",
+            volume = 50,
+            status = MusicStatus("playing", "Song", "", false, "12", true, "Band", "plex"),
+        )
+        assertNull(
+            MusicNotificationRules.content(
+                MusicNotificationEntry("one", "Kitchen", liked),
+            ).likeRatingKey,
+        )
+    }
+}
