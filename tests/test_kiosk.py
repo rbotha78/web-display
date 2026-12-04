@@ -270,6 +270,7 @@ class CarouselModeTests(unittest.TestCase):
                 if iterations == 1:
                     playlist["audio_volume"] = 70
                     playlist["audio_output"] = "alsa/plughw:CARD=USB,DEV=0"
+                    playlist["safe_area_percent"] = 7
                     playlist_path.write_text(json.dumps(playlist))
                 else:
                     raise KeyboardInterrupt
@@ -301,6 +302,8 @@ class CarouselModeTests(unittest.TestCase):
             renderer.set_audio_volume.assert_any_call(30)
             renderer.set_audio_volume.assert_any_call(70)
             renderer.set_audio_output.assert_any_call("alsa/plughw:CARD=USB,DEV=0")
+            renderer.set_safe_area.assert_any_call(5)
+            renderer.set_safe_area.assert_any_call(7)
 
 
 if __name__ == "__main__":

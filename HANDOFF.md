@@ -59,10 +59,11 @@ development displays. Physical Android/UI interaction acceptance remains open.
 **Changes made:**
 - `src/webdisplay/app.py`, `src/webdisplay/kiosk.py` — added
   `publish_target(reset_carousel=False)` for `PUT /api/config` and removed
-  `audio_output` / `audio_volume` from the kiosk carousel `revision` check so
-  live volume and display-config updates no longer reset or unpause the active
-  carousel; ensured `Application.install_update` always closes `process.stdout`
-  on aborted/oversized uploads (eliminating the `ResourceWarning` fd leak).
+  `audio_output`, `audio_volume` and `safe_area_percent` from the kiosk carousel
+  `revision` check. Those settings are applied to the renderer every tick so
+  live display-config updates no longer reset or unpause the active carousel;
+  ensured `Application.install_update` always closes `process.stdout` on
+  aborted/oversized uploads (eliminating the `ResourceWarning` fd leak).
 - `android/` — added `RequestScope(background = true)` in `PinnedHttp` so
   `MainActivity.onStop()` / `PinnedHttp.pauseNetwork()` cancels and blocks only
   foreground UI traffic without disrupting `MusicNotificationService`; deferred
@@ -78,7 +79,7 @@ development displays. Physical Android/UI interaction acceptance remains open.
 **Validation and deployment:**
 - `PYTHONPATH=src python3 -m unittest discover -s tests` passed on 2026-12-04:
   499 tests (`test_app.py` and `test_kiosk.py` include regression coverage for
-  carousel preservation during live audio/config updates).
+  carousel preservation during live audio, output and safe-area updates).
 - `python3 -m compileall -q src tests` and `bash -n` on build/deploy/install
   scripts passed.
 - `cd ui && npm run typecheck && npm test && npm run build` passed (16 test
@@ -86,6 +87,12 @@ development displays. Physical Android/UI interaction acceptance remains open.
 - `cd android && ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
   passed; debug APK `android/app/build/outputs/apk/debug/web-display-manager.apk`
   SHA-256 `b78b3d81c94fba3242b61491ceb02ae48ab08faf9949de12fb223302de4a252b`.
+- The 2026-12-04 review follow-up corrected safe-area update handling and
+  corrected the normalization documentation from 60 to 93 seconds. It also
+  restored foreground network admission after the background-scope unit test.
+  Full Python, UI and Android validation passed again. This follow-up is not
+  deployed: `avahi-browse` returned no displays and the stable mDNS hostnames
+  did not resolve.
 - Deployed with `tools/push-to-device.sh --restart-kiosk` to Pi 2
   (`192.168.0.249`), Pi 3 (`192.168.0.247`), and Zero 2 W (`192.168.0.246`). All
   four core services are active, `/health` reports OK/version `0.5.32`, and
@@ -253,7 +260,7 @@ deployed to all three development displays. Physical acceptance remains open.
   configuration writes remain compatible. The master volume is applied live to
   carousel mpv and background music, while normalization remains music-only.
 - The persistent audio-only music mpv process conditionally applies
-  `dynaudnorm=f=3000:g=31:p=0.9:m=1.25`, using a roughly 60-second analysis
+  `dynaudnorm=f=3000:g=31:p=0.9:m=1.25`, using a roughly 93-second analysis
   window and about 2 dB maximum gain to avoid the repeated fade/pump behavior
   reported with the shorter window. Carousel/video audio is unchanged.
 - Unit coverage asserts that normalization is present in the music-player
@@ -275,7 +282,7 @@ deployed to all three development displays. Physical acceptance remains open.
   normalization quality and music-sync endurance remain open.
 - 2026-12-02 normalization follow-up: after audible reports of certain tracks
   repeatedly fading in/out, changed the optional filter from a 5-second window
-  with 2x maximum gain to a 60-second window with 1.25x maximum gain. The full
+  with 2x maximum gain to a 93-second window with 1.25x maximum gain. The full
   498-test Python suite passed, mpv processed a generated WAV through the filter
   on Pi 2, and all three development displays were redeployed and verified with
   matching `music_player.py` hash `9f5f028ef75a23d8b6f556f83df214d622395219798a8bfdf84544b641f9e2ed`.

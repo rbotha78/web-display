@@ -477,7 +477,7 @@ def main() -> None:
                 audio_output = validate_audio_output(published.get("audio_output", DEFAULT_AUDIO_OUTPUT))
                 audio_volume = validate_audio_volume(published.get("audio_volume", DEFAULT_AUDIO_VOLUME))
                 control_generation = published.get("control_generation", "")
-                revision = f"{published.get('revision', '')}:{safe_area}:{control_generation}"
+                revision = f"{published.get('revision', '')}:{control_generation}"
                 playlist_error = False
             except FileNotFoundError:
                 playlist = Playlist(enabled=False, scenes=[])
@@ -509,10 +509,10 @@ def main() -> None:
                     Path(args.playlist).with_name("bluetooth-status.json"),
                 )[0])
                 renderer.set_audio_volume(audio_volume)
+                renderer.set_safe_area(safe_area)
                 if carousel is None or playlist != previous_playlist or revision != previous_revision:
                     if carousel:
                         carousel.stop()
-                    renderer.set_safe_area(safe_area)
                     carousel = Carousel(playlist, renderer, control_generation, music_scene_available)
                     new_carousel = True
                     previous_playlist = playlist
