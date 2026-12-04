@@ -876,6 +876,10 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(control["paused"])
         self.assertEqual(control["next"], 2)
         self.assertEqual(self.app.config.path.read_bytes(), before)
+        response, _ = self.request("PUT", "/api/config", {"audio_volume": 75}, headers)
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(path.read_text()), control)
+        self.assertEqual(json.loads(self.app.target_path.with_name("playlist.json").read_text())["audio_volume"], 75)
         response, _ = self.request("POST", "/api/playlist/control", {"action": "resume"},
                                    {**cookie, "X-CSRF-Token": session.csrf})
         self.assertEqual(response.status, 200)

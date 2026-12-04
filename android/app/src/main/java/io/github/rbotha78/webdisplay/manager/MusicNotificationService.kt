@@ -166,7 +166,7 @@ class MusicNotificationService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val operationLock = Mutex()
-    private val requests = PinnedHttp.RequestScope("Music notification closed")
+    private val requests = PinnedHttp.RequestScope("Music notification closed", background = true)
     private lateinit var manager: DeviceManager
     private var pollJob: Job? = null
     private var commandJob: Job? = null
@@ -185,7 +185,6 @@ class MusicNotificationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        PinnedHttp.resumeNetwork()
         showNotification()
         if (intent?.action in setOf(ACTION_PLAY_PAUSE, ACTION_SKIP, ACTION_STOP, ACTION_LIKE)) {
             command(intent)
@@ -238,7 +237,6 @@ class MusicNotificationService : Service() {
         if (commandJob?.isActive == true) return
         commandJob = scope.launch {
             operationLock.withLock {
-                PinnedHttp.resumeNetwork()
                 try {
                     manager.playerControl(id, command, requests)
                 } catch (cancelled: CancellationException) {
@@ -258,7 +256,6 @@ class MusicNotificationService : Service() {
     private suspend fun refresh() {
         operationLock.withLock {
             val devices = try {
-                PinnedHttp.resumeNetwork()
                 manager.devices().sortedBy { it.name.lowercase() }
             } catch (cancelled: CancellationException) {
                 throw cancelled

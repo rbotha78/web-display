@@ -238,6 +238,70 @@ class CarouselModeTests(unittest.TestCase):
             self.assertEqual(remote_views[-1]["scene"]["url"], "https://example.com/single")
             self.assertFalse((root / "remote-view.json").exists())
 
+    def test_live_audio_config_updates_do_not_restart_carousel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target-url"
+            target.write_text("")
+            playlist_path = root / "playlist.json"
+            playlist = {
+                "enabled": True,
+                "scenes": [{"id": "clock", "kind": "dashboard"}],
+                "revision": "one",
+                "safe_area_percent": 5,
+                "audio_output": "alsa/hdmi:CARD=vc4hdmi,DEV=0",
+                "audio_volume": 30,
+                "control_generation": "gen-1",
+            }
+            playlist_path.write_text(json.dumps(playlist))
+            renderer = Mock()
+            renderer.active_scene = {"id": "clock", "kind": "dashboard"}
+            renderer.state.return_value = "playing"
+            renderer.paused = False
+            iterations = 0
+            clock = [0.0]
+
+            def next_iteration(delay):
+                nonlocal iterations
+                clock[0] += delay
+                if clock[0] < iterations + 1:
+                    return
+                iterations += 1
+                if iterations == 1:
+                    playlist["audio_volume"] = 70
+                    playlist["audio_output"] = "alsa/plughw:CARD=USB,DEV=0"
+                    playlist_path.write_text(json.dumps(playlist))
+                else:
+                    raise KeyboardInterrupt
+
+            arguments = [
+                "kiosk", "--target", str(target), "--playlist", str(playlist_path),
+                "--setup-ap", str(root / "ap"), "--fallback", str(root / "fallback"),
+            ]
+            with patch("sys.argv", arguments), \
+                 patch("webdisplay.kiosk.Reachability"), \
+                 patch("webdisplay.kiosk.SceneRenderer", return_value=renderer), \
+                 patch("webdisplay.music_player.MusicPlayer") as music_player, \
+                 patch("webdisplay.scene_windows.SceneWindows"), \
+                 patch("webdisplay.kiosk.SleepRuntime") as sleep_runtime, \
+                 patch("webdisplay.kiosk.stop_process"), \
+                 patch("webdisplay.kiosk.OfflineIcon"), \
+                 patch("webdisplay.kiosk.DisplayRecovery") as display, \
+                 patch("webdisplay.kiosk.signal.signal"), \
+                 patch("webdisplay.kiosk.time.monotonic", side_effect=lambda: clock[0]), \
+                 patch("webdisplay.kiosk.time.sleep", side_effect=next_iteration):
+                display.return_value.check.return_value = False
+                music_player.return_value.now_playing.return_value = {"state": "disabled"}
+                sleep_runtime.return_value.sleeping.return_value = False
+                sleep_runtime.return_value.status = {"sleeping": False, "scheduled_sleep": False, "wake_until": None}
+                with self.assertRaises(KeyboardInterrupt):
+                    main()
+            self.assertEqual(renderer.start.call_count, 1)
+            renderer.stop.assert_not_called()
+            renderer.set_audio_volume.assert_any_call(30)
+            renderer.set_audio_volume.assert_any_call(70)
+            renderer.set_audio_output.assert_any_call("alsa/plughw:CARD=USB,DEV=0")
+
 
 if __name__ == "__main__":
     unittest.main()

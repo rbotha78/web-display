@@ -477,7 +477,7 @@ def main() -> None:
                 audio_output = validate_audio_output(published.get("audio_output", DEFAULT_AUDIO_OUTPUT))
                 audio_volume = validate_audio_volume(published.get("audio_volume", DEFAULT_AUDIO_VOLUME))
                 control_generation = published.get("control_generation", "")
-                revision = f"{published.get('revision', '')}:{safe_area}:{audio_output}:{audio_volume}:{control_generation}"
+                revision = f"{published.get('revision', '')}:{safe_area}:{control_generation}"
                 playlist_error = False
             except FileNotFoundError:
                 playlist = Playlist(enabled=False, scenes=[])

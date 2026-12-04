@@ -14,7 +14,7 @@ findings below are not current vitals or deployment instructions.
 
 ## Current Release
 
-**Branch:** `main` | **Release:** v0.5.31 | **CYD firmware:** 0.2.27
+**Branch:** `main` | **Release:** v0.5.32 | **CYD firmware:** 0.2.27
 
 Release v0.5.31 pins the CYD PlatformIO Espressif platform and direct libraries
 after the unpinned registry release of Espressif 32 9.0.0 broke the CYD release
@@ -50,6 +50,49 @@ the full 497-test Python suite.
   notification/Live Update transport actions
 - **Bluetooth speakers** — pair/connect, live output switching, wired fallback
 - **Weekly sleep** — per-day schedule with temporary wake override
+
+## Current Iteration: Repository Review Fixes (Implemented and Deployed)
+
+**Status:** Implemented, locally validated, and deployed to all three
+development displays. Physical Android/UI interaction acceptance remains open.
+
+**Changes made:**
+- `src/webdisplay/app.py`, `src/webdisplay/kiosk.py` — added
+  `publish_target(reset_carousel=False)` for `PUT /api/config` and removed
+  `audio_output` / `audio_volume` from the kiosk carousel `revision` check so
+  live volume and display-config updates no longer reset or unpause the active
+  carousel; ensured `Application.install_update` always closes `process.stdout`
+  on aborted/oversized uploads (eliminating the `ResourceWarning` fd leak).
+- `android/` — added `RequestScope(background = true)` in `PinnedHttp` so
+  `MainActivity.onStop()` / `PinnedHttp.pauseNetwork()` cancels and blocks only
+  foreground UI traffic without disrupting `MusicNotificationService`; deferred
+  the `POST_NOTIFICATIONS` prompt until at least one device is enrolled; moved
+  `androidx.core:core` from `1.17.0-rc01` to stable `1.17.0`.
+- `ui/src/manager/ManagerApp.tsx` — avoided mutating the `devices` React state
+  array in place when sorting leaders first; rebuilt UI bundles
+  (`manager-Bu6Pa44w.js`).
+- `.github/copilot-instructions.md`, `docs/developer-guide.md`, `HANDOFF.md` —
+  aligned Android JDK requirement (JDK 21) and current release header
+  (`v0.5.32`).
+
+**Validation and deployment:**
+- `PYTHONPATH=src python3 -m unittest discover -s tests` passed on 2026-12-04:
+  499 tests (`test_app.py` and `test_kiosk.py` include regression coverage for
+  carousel preservation during live audio/config updates).
+- `python3 -m compileall -q src tests` and `bash -n` on build/deploy/install
+  scripts passed.
+- `cd ui && npm run typecheck && npm test && npm run build` passed (16 test
+  files, 123 Vitest tests; rebuilt `manager-Bu6Pa44w.js`).
+- `cd android && ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
+  passed; debug APK `android/app/build/outputs/apk/debug/web-display-manager.apk`
+  SHA-256 `b78b3d81c94fba3242b61491ceb02ae48ab08faf9949de12fb223302de4a252b`.
+- Deployed with `tools/push-to-device.sh --restart-kiosk` to Pi 2
+  (`192.168.0.249`), Pi 3 (`192.168.0.247`), and Zero 2 W (`192.168.0.246`). All
+  four core services are active, `/health` reports OK/version `0.5.32`, and
+  deployed `app.py` (`3bdc5dccc384bf996ad796d5225c23027da91d02977c1ad7a3bf5aac3bf6e7ed`),
+  `kiosk.py` (`1ad5d33cea9a1f5409d087e04803e65e2a4f1b14dc30445231c218a7babb1212`),
+  and `music_player.py` (`9f5f028ef75a23d8b6f556f83df214d622395219798a8bfdf84544b641f9e2ed`)
+  SHA-256 hashes match the repository.
 
 ## Current Iteration: Android Persistent Music Notification (Implemented)
 

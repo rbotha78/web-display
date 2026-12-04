@@ -62,7 +62,7 @@ cd android
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-Requires JDK 17, Android platform 36, build tools 35.0.0.
+Requires JDK 21, Android platform 36, build tools 35.0.0.
 APK output: `android/app/build/outputs/apk/debug/web-display-manager.apk`
 
 ## Test

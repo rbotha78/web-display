@@ -436,7 +436,7 @@ class Application:
     def paired(self) -> bool:
         return bool(self.config.load()["password"])
 
-    def publish_target(self) -> None:
+    def publish_target(self, reset_carousel: bool = True) -> None:
         with self.publish_lock:
             with self.sleep_lock:
                 config = self.config.load()
@@ -444,33 +444,36 @@ class Application:
             self._publish_music(config)
             self._publish_bluetooth(config)
             playlist = validate_playlist(config["playlist"])
-            self.plex_proxy.clear()
-            runtime_scenes = []
-            for scene in playlist["scenes"]:
-                published = dict(scene)
-                if scene["source"] == "plex":
-                    bitrate = scene["plex_bitrate_kbps"] or config["plex_default_bitrate_kbps"]
-                    published["plex_bitrate_kbps"] = bitrate
-                    published["plex_playback_url"], published["plex_stop_url"] = self.plex_proxy.publish(
-                        scene["plex_rating_key"], bitrate,
-                    )
-                runtime_scenes.append(published)
+            if reset_carousel or not hasattr(self, "runtime_scenes"):
+                self.plex_proxy.clear()
+                runtime_scenes = []
+                for scene in playlist["scenes"]:
+                    published = dict(scene)
+                    if scene["source"] == "plex":
+                        bitrate = scene["plex_bitrate_kbps"] or config["plex_default_bitrate_kbps"]
+                        published["plex_bitrate_kbps"] = bitrate
+                        published["plex_playback_url"], published["plex_stop_url"] = self.plex_proxy.publish(
+                            scene["plex_rating_key"], bitrate,
+                        )
+                    runtime_scenes.append(published)
+                self.runtime_scenes = runtime_scenes
             atomic_write(
                 self.target_path,
                 str(config["url"]) + "\n",
                 mode=0o640,
             )
-            self.carousel_control: TransportControl = {
-                "generation": secrets.token_hex(16), "paused": False, "next": 0,
-            }
-            atomic_write(
-                self.target_path.with_name("carousel-control.json"),
-                json.dumps(self.carousel_control) + "\n", mode=0o640,
-            )
+            if reset_carousel or not hasattr(self, "carousel_control"):
+                self.carousel_control: TransportControl = {
+                    "generation": secrets.token_hex(16), "paused": False, "next": 0,
+                }
+                atomic_write(
+                    self.target_path.with_name("carousel-control.json"),
+                    json.dumps(self.carousel_control) + "\n", mode=0o640,
+                )
             atomic_write(
                 self.target_path.with_name("playlist.json"),
                 json.dumps({
-                    **playlist, "scenes": runtime_scenes,
+                    **playlist, "scenes": self.runtime_scenes,
                     "revision": config.get("playlist_revision", ""),
                     "safe_area_percent": config["safe_area_percent"],
                     "audio_output": config["audio_output"],
@@ -1077,28 +1080,31 @@ class Application:
                 stdout=subprocess.PIPE,
             )
             assert process.stdin is not None and process.stdout is not None
-            sent = 0
             try:
-                while True:
-                    chunk = source.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    sent += len(chunk)
-                    if sent > limit:
-                        raise UpdateError("Update file is too large")
-                    process.stdin.write(chunk)
-            except BrokenPipeError:
-                pass
-            except BaseException:
-                process.kill()
-                process.wait()
-                raise
+                sent = 0
+                try:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        sent += len(chunk)
+                        if sent > limit:
+                            raise UpdateError("Update file is too large")
+                        process.stdin.write(chunk)
+                except BrokenPipeError:
+                    pass
+                except BaseException:
+                    process.kill()
+                    process.wait()
+                    raise
+                finally:
+                    with contextlib.suppress(OSError):
+                        process.stdin.close()
+                output = process.stdout.read(65536)
+                process.wait(timeout=300)
             finally:
                 with contextlib.suppress(OSError):
-                    process.stdin.close()
-            output = process.stdout.read(65536)
-            process.stdout.close()
-            process.wait(timeout=300)
+                    process.stdout.close()
         finally:
             self.update_lock.release()
         try:
@@ -1836,7 +1842,8 @@ def make_handler(app: Application) -> type[BaseHTTPRequestHandler]:
                 if not changes:
                     raise ValueError("No settings supplied")
                 config = app.config.update(**changes)
-                app.publish_target()
+                # Keep the active carousel running and preserve transport state across settings/volume updates.
+                app.publish_target(reset_carousel=False)
                 self._json(
                     HTTPStatus.OK,
                     {"url": config["url"], "auto_ap": config["auto_ap"], "ap_check": config["ap_check"],

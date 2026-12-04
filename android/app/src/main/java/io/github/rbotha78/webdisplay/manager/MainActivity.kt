@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val viewModel: ManagerViewModel by viewModels()
     private lateinit var discovery: NsdDiscovery
+    private var notificationPrompted = false
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -33,7 +34,13 @@ class MainActivity : ComponentActivity() {
             viewModel.reportNotice(message)
         }
         setContent { ManagerScreen(viewModel) }
-        requestMusicNotification()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.hasDevices.collect { hasDevices ->
+                    if (hasDevices) requestMusicNotification()
+                }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
@@ -66,7 +73,8 @@ class MainActivity : ComponentActivity() {
                 PackageManager.PERMISSION_GRANTED
         ) {
             MusicNotificationService.start(this)
-        } else {
+        } else if (!notificationPrompted) {
+            notificationPrompted = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }

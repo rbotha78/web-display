@@ -19,6 +19,8 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
 
     private val _statuses = MutableStateFlow<List<DeviceStatus>>(emptyList())
     val statuses: StateFlow<List<DeviceStatus>> = _statuses
+    private val _hasDevices = MutableStateFlow(false)
+    val hasDevices: StateFlow<Boolean> = _hasDevices
     private val _found = MutableStateFlow<List<FoundDevice>>(emptyList())
     private var latestDiscovered = emptyList<FoundDevice>()
     private var discoveryGeneration = 0
@@ -74,6 +76,7 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         perform("refresh", coalesce = true, work = {
             refreshDiscovered()
             _statuses.value = manager.refresh()
+            _hasDevices.value = _statuses.value.isNotEmpty()
             refreshDiscovered()
             playerSession.devices(_statuses.value.filter {
                 it.online && it.error == null && !it.certificateChanged && !it.keyRejected && !it.firmwareOutdated
@@ -115,15 +118,20 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         id
     }, onSuccess = {
         success(it)
+        _hasDevices.value = true
         MusicNotificationService.start(getApplication())
         refresh()
     })
 
     fun forget(id: String) = perform("forget:$id", work = {
         manager.forget(id)
+        val remaining = manager.devices().isNotEmpty()
         refresh()
-        null
-    }, onSuccess = { _notice.value = "Removed from this manager. The device-side API key was not revoked." })
+        remaining
+    }, onSuccess = { remaining ->
+        _hasDevices.value = remaining
+        _notice.value = "Removed from this manager. The device-side API key was not revoked."
+    })
 
     fun setUrl(id: String, url: String, success: () -> Unit) = perform("device:$id", work = {
         manager.setUrl(id, url)

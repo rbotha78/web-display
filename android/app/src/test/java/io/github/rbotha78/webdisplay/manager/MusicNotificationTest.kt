@@ -2,7 +2,9 @@ package io.github.rbotha78.webdisplay.manager
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -104,5 +106,21 @@ class MusicNotificationTest {
                 MusicNotificationEntry("one", "Kitchen", liked),
             ).likeRatingKey,
         )
+    }
+
+    @Test
+    fun backgroundRequestScopeBypassesForegroundNetworkPause() {
+        PinnedHttp.pauseNetwork()
+        val foreground = PinnedHttp.RequestScope("Foreground closed")
+        val fgError = assertThrows(DeviceRequestException::class.java) {
+            PinnedHttp.request("127.0.0.1", 1, "AA".repeat(32), "GET", "/health", requestScope = foreground)
+        }
+        assertEquals("Network requests are paused", fgError.message)
+
+        val background = PinnedHttp.RequestScope("Music notification closed", background = true)
+        val bgError = assertThrows(DeviceRequestException::class.java) {
+            PinnedHttp.request("127.0.0.1", 1, "AA".repeat(32), "GET", "/health", requestScope = background)
+        }
+        assertNotEquals("Network requests are paused", bgError.message)
     }
 }

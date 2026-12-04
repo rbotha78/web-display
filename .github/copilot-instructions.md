@@ -57,7 +57,7 @@ UI tests use Vitest, jsdom, and React Testing Library. Manager UI tests are in
 Use installed dependencies for subsequent iterations; reinstall from the
 lockfile when dependencies change or required dependencies are missing.
 
-Android manager builds require JDK 17, Android platform 36 and build tools
+Android manager builds require JDK 21, Android platform 36 and build tools
 35.0.0. With `ANDROID_HOME` configured, run from `android/`:
 `./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`.
 The APK is `android/app/build/outputs/apk/debug/web-display-manager.apk`.

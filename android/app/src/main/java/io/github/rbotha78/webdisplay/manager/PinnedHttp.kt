@@ -20,7 +20,10 @@ class CertificateChangedException : DeviceRequestException("The device certifica
 data class HttpReply(val status: Int, val json: JSONObject, val headers: Map<String, List<String>>)
 
 object PinnedHttp {
-    class RequestScope(private val closedMessage: String = "Remote view closed") {
+    class RequestScope(
+        private val closedMessage: String = "Remote view closed",
+        val background: Boolean = false,
+    ) {
         private val connections = mutableSetOf<HttpsURLConnection>()
         private var cancelled = false
 
@@ -81,7 +84,7 @@ object PinnedHttp {
         requestScope: RequestScope? = null,
     ): HttpReply {
         val connection = connection(host, port, pin, path, timeoutMs)
-        track(connection)
+        track(connection, requestScope)
         try {
             requestScope?.track(connection)
             connection.requestMethod = method
@@ -139,7 +142,8 @@ object PinnedHttp {
         }
     }
 
-    private fun track(connection: HttpsURLConnection) {
+    private fun track(connection: HttpsURLConnection, scope: RequestScope? = null) {
+        if (scope?.background == true) return
         synchronized(connectionLock) {
             if (!networkAllowed) throw DeviceRequestException("Network requests are paused")
             activeConnections += connection
