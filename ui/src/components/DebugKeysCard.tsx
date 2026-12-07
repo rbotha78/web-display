@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { SshKey } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -14,6 +15,7 @@ export function DebugKeysCard({ notify, fail }: Props) {
   const [key, setKey] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  useSettingsDraft("SSH key", !!key || !!name, busy);
 
   const refresh = useCallback(async () => {
     try {
@@ -81,6 +83,7 @@ export function DebugKeysCard({ notify, fail }: Props) {
         Public key
         <textarea
           value={key}
+          disabled={busy}
           onChange={(event) => setKey(event.target.value)}
           placeholder="ssh-ed25519 AAAA… name"
           spellCheck={false}
@@ -89,7 +92,7 @@ export function DebugKeysCard({ notify, fail }: Props) {
       </label>
       <label>
         Name (optional)
-        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} />
+        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} disabled={busy} />
       </label>
       <div className="actions">
         <button className="primary" disabled={busy || !key.trim()}>

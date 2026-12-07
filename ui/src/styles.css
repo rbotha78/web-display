@@ -130,10 +130,45 @@ body {
 }
 
 .admin-menu { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.settings-layout { display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.settings-layout .admin-menu { position: sticky; top: 1rem; display: flex; flex-direction: column; align-items: stretch; }
+.settings-layout .admin-menu button { text-align: left; }
+.settings-content { min-width: 0; }
+.settings-content section[hidden] { display: none; }
+.settings-dialog-backdrop { position: fixed; inset: 0; z-index: 1100; background: #000a; display: grid; place-items: center; padding: 1rem; }
+.settings-dialog { width: min(32rem, 100%); }
+@media (max-width: 700px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .settings-layout .admin-menu { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; }
+  .settings-layout .admin-menu button { white-space: nowrap; }
+}
 .manager-settings .topbar { flex-wrap: wrap; gap: 1rem; }
 .manager-shell > .topbar { flex-wrap: wrap; gap: .75rem; }
 .manager-device-card > :is(h2, p) { overflow-wrap: anywhere; }
 .grid > .collapsible-card[open] { grid-column: 1 / -1; }
+
+.admin-shell, .manager-shell { max-width: 86rem; }
+.manager-overview { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin: 1rem 0 1.25rem; }
+.manager-overview h2, .manager-overview p { margin: 0; }
+.manager-count { flex-shrink: 0; font-weight: 600; }
+.settings-layout .admin-menu {
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.settings-layout .admin-menu button { border-radius: 8px; }
+.settings-layout .admin-menu button[aria-current="page"] { background: var(--accent); color: var(--accent-text); }
+.admin-shell :is(.card, .collapsible-card), .manager-shell :is(.card, .collapsible-card) {
+  box-shadow: 0 .25rem 1rem rgb(0 0 0 / 8%);
+}
+.admin-shell summary:focus-visible, .manager-shell summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .manager-overview { align-items: start; flex-direction: column; }
+}
 
 .music-controls-space { height: 7rem; }
 .music-controls {

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { PlexConfig } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -16,6 +17,8 @@ export function PlexCard({ notify, fail, onConfiguredChange }: Props) {
   const [token, setToken] = useState("");
   const [defaultBitrate, setDefaultBitrate] = useState("4000");
   const [busy, setBusy] = useState(false);
+  useSettingsDraft("Plex", !!config && (serverUrl !== config.server_url ||
+    defaultBitrate !== String(config.default_bitrate_kbps) || !!token), busy);
 
   useEffect(() => {
     api.plexConfig().then((value) => {
@@ -76,20 +79,20 @@ export function PlexCard({ notify, fail, onConfiguredChange }: Props) {
       {config?.configured && <p role="status">Configured server: {config.server_url}</p>}
       <label>
         Server address
-        <input type="url" required value={serverUrl}
+        <input type="url" required value={serverUrl} disabled={busy}
           placeholder="http://plex-server:32400"
           onChange={(event) => setServerUrl(event.target.value)} />
       </label>
       <label>
         Plex token
-        <input type="password" autoComplete="new-password" maxLength={512}
+        <input type="password" autoComplete="new-password" maxLength={512} disabled={busy}
           required={!config?.configured} value={token}
           placeholder={config?.configured ? "Leave blank to keep saved token" : "Enter token"}
           onChange={(event) => setToken(event.target.value)} />
       </label>
       <label>
         Default Plex bitrate (kbps)
-        <input type="number" min={500} max={20000} step={250} required
+        <input type="number" min={500} max={20000} step={250} required disabled={busy}
           value={defaultBitrate} onChange={(event) => setDefaultBitrate(event.target.value)} />
       </label>
       <p className="muted">Used by Plex video scenes unless a scene has its own bitrate override. Range: 500-20000 kbps.</p>

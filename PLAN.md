@@ -1,5 +1,19 @@
 # Raspberry Pi Web Display
 
+## Management UI Modernization (Approved 2026-12-07)
+
+- Group device, PC manager and Android settings into Overview, Display &
+  carousel, Audio & music, Integrations, Network and Maintenance.
+- Use responsive navigation and system light/dark themes, while keeping display
+  scenes and reconstructed previews unchanged. Keep device controls and
+  recovery actions available on manager home.
+- Save sections individually. Guard category switches and configuration exit
+  when drafts exist, with an explicit stay or discard choice; retain drafts
+  across failed saves and refreshes.
+- Implemented and automatically validated; the device UI is deployed to the
+  three development displays. Responsive visual, accessibility and physical
+  Android/display acceptance remain separate checks.
+
 ## ESP32-2432S028R Companion (Approved 2026-11-20)
 
 - Implement a PlatformIO/LovyanGFX companion, not an ESP32 copy of the Linux

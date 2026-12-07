@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { UpdateCheck, UpdateStatus } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -19,6 +20,7 @@ export function UpdatesCard({ notify, fail }: Props) {
   const [check, setCheck] = useState<UpdateCheck | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  useSettingsDraft("Update file", !!file, busy);
 
   const refresh = useCallback(async () => {
     try {
@@ -137,6 +139,7 @@ export function UpdatesCard({ notify, fail }: Props) {
           <input
             type="file"
             accept=".wdupdate"
+            disabled={busy}
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
         </label>

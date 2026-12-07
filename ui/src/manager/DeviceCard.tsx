@@ -132,18 +132,6 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
           {expanded ? "▾" : "▸"}
         </span>
       </h2>
-      {expanded && <>
-      <p className="muted">
-        {device.addresses && device.addresses.length > 1
-          ? device.addresses.join(", ")
-          : device.host}
-        :{device.port}
-        {device.hostname ? " · " + device.hostname : ""}
-      </p>
-      <p className="muted manager-sync-line" title={syncLine}>{syncLine}</p>
-      {sync?.role === "leader" && (
-        <p className="manager-leader-badge">Leader · {sync.members?.length ?? 0} followers</p>
-      )}
       {device.certificate_changed && (
         <p className="error">
           The certificate changed (for example after a rename or reflash).{" "}
@@ -168,6 +156,18 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
       )}
       {device.error && !device.certificate_changed && !device.key_rejected && (
         <p className="error">{device.error}</p>
+      )}
+      {expanded && <>
+      <p className="muted">
+        {device.addresses && device.addresses.length > 1
+          ? device.addresses.join(", ")
+          : device.host}
+        :{device.port}
+        {device.hostname ? " · " + device.hostname : ""}
+      </p>
+      <p className="muted manager-sync-line" title={syncLine}>{syncLine}</p>
+      {sync?.role === "leader" && (
+        <p className="manager-leader-badge">Leader · {sync.members?.length ?? 0} followers</p>
       )}
       {healthy && <DevicePlayers deviceId={device.id} notify={notify} />}
       <div className="actions">

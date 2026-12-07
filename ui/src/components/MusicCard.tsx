@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { WEEKDAYS, type MusicBrowseItem, type MusicBrowseResult, type MusicConfig, type MusicStation,
   type MusicSyncStatus, type RadioSearchResult, type RadioStation, type Weekday } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
 import { SmartPlaylistBuilder } from "./SmartPlaylistBuilder";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 export function MusicCard({ configured, notify, fail, playbackConfig }: {
   configured: boolean;
@@ -34,6 +35,11 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
   const [radioTerms, setRadioTerms] = useState({ name: "", tag: "", country: "" });
   const [radioResults, setRadioResults] = useState<RadioSearchResult | null>(null);
   const [radioSearching, setRadioSearching] = useState(false);
+  const [savedDraft, setSavedDraft] = useState("");
+  const savedDraftRef = useRef(savedDraft);
+  savedDraftRef.current = savedDraft;
+  const draft = JSON.stringify([enabled, station, days, radioStations]);
+  useSettingsDraft("Background music", !!savedDraft && draft !== savedDraft, busy);
 
   useEffect(() => {
     let active = true;
@@ -44,8 +50,12 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
 
   useEffect(() => {
     if (!playbackConfig) return;
-    setEnabled(playbackConfig.enabled);
     setConfig(playbackConfig);
+    if (!savedDraftRef.current) return;
+    const [oldEnabled, oldStation, oldDays, oldRadio] = JSON.parse(savedDraftRef.current) as
+      [boolean, string, Record<Weekday, string> | null, RadioStation[] | null];
+    setEnabled((current) => current === oldEnabled ? playbackConfig.enabled : current);
+    setSavedDraft(JSON.stringify([playbackConfig.enabled, oldStation, oldDays, oldRadio]));
   }, [playbackConfig]);
 
   useEffect(() => {
@@ -57,6 +67,8 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
       setEnabled(value.enabled);
       setDays(value.day_sources ? { ...value.day_sources } : null);
       setRadioStations(value.radio_stations ? [...value.radio_stations] : null);
+      setSavedDraft(JSON.stringify([value.enabled, value.station_key, value.day_sources ?? null,
+        value.radio_stations ?? null]));
       if (configured && value.station_key.startsWith("mix:")) {
         setLoadingSaved(true);
         api.musicBrowse({ key: value.station_key }).then((mix) => {
@@ -64,11 +76,15 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
         }).catch((error) => { if (active) fail(error); }).finally(() => { if (active) setLoadingSaved(false); });
       }
     }).catch((error) => { if (active) fail(error); });
+    return () => { active = false; };
+  }, [fail]);
+
+  useEffect(() => {
+    let active = true;
     if (configured) {
-      api.musicStations().then((value) => { if (active) setStations(value.items); }).catch(fail);
-    } else {
-      setStations([]);
-    }
+      api.musicStations().then((value) => { if (active) setStations(value.items); })
+        .catch((error) => { if (active) fail(error); });
+    } else setStations([]);
     return () => { active = false; };
   }, [configured, fail]);
 
@@ -109,6 +125,12 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
       const saved = await api.saveMusicConfig({ enabled, station_key: station,
         ...(days ? { day_sources: days } : {}), ...(radioStations ? { radio_stations: radioStations } : {}) });
       setConfig(saved);
+      setStation(saved.station_key);
+      setEnabled(saved.enabled);
+      setDays(saved.day_sources ? { ...saved.day_sources } : null);
+      setRadioStations(saved.radio_stations ? [...saved.radio_stations] : null);
+      setSavedDraft(JSON.stringify([saved.enabled, saved.station_key, saved.day_sources ?? null,
+        saved.radio_stations ?? null]));
       notify(saved.enabled ? "Background music enabled." : "Background music disabled.", "success");
     } catch (error) {
       fail(error);
@@ -220,7 +242,7 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
       <button type="button" disabled={busy} onClick={leaveGroup}>Leave group</button>
     </div>}
     <label>Music source
-      <select value={station} disabled={busy || !config || loadingSaved || (!configured && !radioStations?.length)}
+      <select value={station} disabled={smartBuilder || busy || !config || loadingSaved || (!configured && !radioStations?.length)}
         onChange={(event) => {
         setStation(event.target.value);
         setBuilder("");
@@ -239,9 +261,9 @@ export function MusicCard({ configured, notify, fail, playbackConfig }: {
       </select>
     </label>
     <div className="actions">
-      <button type="button" disabled={!configured || busy || !config || loadingSaved} onClick={() => startMix("artist")}>Build artist mix</button>
-      <button type="button" disabled={!configured || busy || !config || loadingSaved} onClick={() => startMix("album")}>Build album mix</button>
-      <button type="button" disabled={!configured || busy || !config || loadingSaved}
+      <button type="button" disabled={smartBuilder || !configured || busy || !config || loadingSaved} onClick={() => startMix("artist")}>Build artist mix</button>
+      <button type="button" disabled={smartBuilder || !configured || busy || !config || loadingSaved} onClick={() => startMix("album")}>Build album mix</button>
+      <button type="button" disabled={smartBuilder || !configured || busy || !config || loadingSaved}
         onClick={() => { setBuilder(""); setSmartBuilder(true); }}>Create Plex smart playlist</button>
     </div>
     {smartBuilder && configured && <SmartPlaylistBuilder disabled={busy} fail={fail}

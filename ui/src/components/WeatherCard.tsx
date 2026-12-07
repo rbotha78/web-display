@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { WeatherConfig } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -15,6 +16,7 @@ export function WeatherCard({ notify, fail }: Props) {
   const [country, setCountry] = useState("GB");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
+  useSettingsDraft("Weather", !!config && (city !== config.city || country !== config.country || !!key), busy);
   useEffect(() => {
     api.weatherConfig().then((saved) => {
       setConfig(saved);
@@ -27,7 +29,10 @@ export function WeatherCard({ notify, fail }: Props) {
     event.preventDefault();
     setBusy(true);
     try {
-      setConfig(await api.saveWeatherConfig({ city, country, api_key: key }));
+      const saved = await api.saveWeatherConfig({ city, country, api_key: key });
+      setConfig(saved);
+      setCity(saved.city);
+      setCountry(saved.country);
       setKey("");
       notify("Weather settings saved on this device.", "success");
     } catch (error) {
@@ -59,11 +64,11 @@ export function WeatherCard({ notify, fail }: Props) {
         The API key stays private on this device. Add a weather scene or enable weather
         in a widget dashboard to display it.
       </p>
-      <label>City<input required maxLength={100} value={city}
+      <label>City<input required maxLength={100} value={city} disabled={busy}
         onChange={(event) => setCity(event.target.value)} /></label>
-      <label>Country code<input required maxLength={2} pattern="[A-Za-z]{2}" value={country}
+      <label>Country code<input required maxLength={2} pattern="[A-Za-z]{2}" value={country} disabled={busy}
         onChange={(event) => setCountry(event.target.value.toUpperCase())} /></label>
-      <label>OpenWeather API key<input type="password" autoComplete="new-password" maxLength={512}
+      <label>OpenWeather API key<input type="password" autoComplete="new-password" maxLength={512} disabled={busy}
         required={!config?.configured} value={key}
         placeholder={config?.configured ? "Leave blank to keep saved key" : "Enter API key"}
         onChange={(event) => setKey(event.target.value)} /></label>

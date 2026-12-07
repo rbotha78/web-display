@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -300,6 +301,7 @@ class SettingsTest {
         val responses = mutableMapOf<String, JSONObject>()
         val sent = mutableListOf<Pair<String, JSONObject?>>()
         var gate: CompletableDeferred<Unit>? = null
+        var sendGate: CompletableDeferred<Unit>? = null
         override suspend fun identity(id: String) = "AA:BB" to "display"
         override suspend fun fetch(id: String, paths: List<String>, requests: PinnedHttp.RequestScope): Map<String, Result<JSONObject>> {
             gate?.await()
@@ -310,6 +312,7 @@ class SettingsTest {
         }
         override suspend fun send(id: String, method: String, path: String, body: JSONObject?, timeoutMs: Int): JSONObject {
             sent += path to body
+            sendGate?.await()
             if (path == "/api/playlist") responses[path] = JSONObject(body.toString())
             return JSONObject(responses.getValue(path).toString())
         }
@@ -346,11 +349,11 @@ class SettingsTest {
         val backend = FakeBackend().apply { responses["/api/playlist"] = playlistJson(true, "https://a.example") }
         val notices = mutableListOf<String>()
         val session = openSession(backend, notices)
-        session.setTab(SettingsTab.CAROUSEL)
+        session.setTab(SettingsTab.DISPLAY)
         session.editScene("a") { it.copy(title = "Mine") }
         backend.responses["/api/playlist"] = playlistJson(true, "https://changed.example")
         session.resume()
-        session.setTab(SettingsTab.GLOBAL)
+        session.setTab(SettingsTab.NETWORK)
         advanceUntilIdle()
         assertEquals("Mine", session.state.value!!.playlist.draft!!.scenes[0].title)
 
@@ -366,6 +369,36 @@ class SettingsTest {
         assertFalse(saved.conflict)
         assertEquals("Mine", saved.server!!.scenes[0].title)
         assertFalse(session.state.value!!.dirty(SettingsPart.PLAYLIST))
+        session.close()
+    }
+
+    @Test
+    fun editsMadeDuringSaveRemainUnsaved() = runTest {
+        val backend = FakeBackend().apply { responses["/api/playlist"] = playlistJson(true, "https://a.example") }
+        val session = openSession(backend)
+        session.editScene("a") { it.copy(title = "First") }
+        backend.sendGate = CompletableDeferred()
+        session.savePlaylist(force = true)
+        runCurrent()
+        session.editScene("a") { it.copy(title = "Second") }
+        backend.sendGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("First", session.state.value!!.playlist.server!!.scenes[0].title)
+        assertEquals("Second", session.state.value!!.playlist.draft!!.scenes[0].title)
+        assertTrue(session.state.value!!.dirty(SettingsPart.PLAYLIST))
+        session.close()
+    }
+
+    @Test
+    fun smartPlaylistDraftSurvivesNavigationAndCanBeDiscarded() = runTest {
+        val session = openSession(FakeBackend())
+        session.startSmartPlaylist()
+        session.editSmartPlaylist { it.copy(library = "1", initialLibrary = "1", title = "My playlist") }
+        session.setTab(SettingsTab.NETWORK)
+        assertEquals("My playlist", session.state.value!!.smartPlaylist!!.title)
+        assertTrue(session.state.value!!.smartPlaylist!!.dirty())
+        session.discardSmartPlaylist()
+        assertNull(session.state.value!!.smartPlaylist)
         session.close()
     }
 
@@ -418,9 +451,50 @@ class SettingsTest {
         val session = openSession(backend)
         session.editWifi { it.copy(ssid = "Home", password = "password1") }
         session.connectWifi()
-        assertEquals("", session.state.value!!.network.draft!!.password)
         advanceUntilIdle()
+        assertEquals("", session.state.value!!.network.draft!!.password)
         assertEquals("password1", backend.sent.single { it.first == "/api/wifi/connect" }.second!!.getString("password"))
+        session.close()
+    }
+
+    @Test
+    fun wifiDraftSurvivesFailedConnectionAndCanBeDiscarded() = runTest {
+        val backend = FakeBackend().apply {
+            responses["/api/network"] = JSONObject().put("wifi", JSONObject().put("country", "GB")
+                .put("saved_network", false).put("devices", JSONArray()))
+                .put("internet", JSONObject().put("online", true))
+        }
+        val session = openSession(backend)
+        session.editWifi { it.copy(ssid = "Home", password = "password1") }
+        assertTrue(session.state.value!!.dirty(SettingsPart.NETWORK))
+        session.connectWifi()
+        advanceUntilIdle()
+        assertEquals("password1", session.state.value!!.network.draft!!.password)
+        assertTrue(session.state.value!!.dirty(SettingsPart.NETWORK))
+        session.discard(SettingsPart.NETWORK)
+        assertEquals("", session.state.value!!.network.draft!!.password)
+        assertFalse(session.state.value!!.dirty(SettingsPart.NETWORK))
+        session.close()
+    }
+
+    @Test
+    fun bluetoothDelayDraftSurvivesRefreshAndOtherActions() = runTest {
+        val backend = FakeBackend().apply {
+            responses["/api/bluetooth"] = JSONObject().put("supported", true).put("adapter", true)
+                .put("address", "AA:BB").put("name", "Speaker").put("enabled", true)
+                .put("delay_ms", 0).put("connected", true).put("active", true)
+        }
+        val session = openSession(backend)
+        session.editBluetoothDelay("120")
+        session.refreshBluetooth()
+        advanceUntilIdle()
+        session.setBluetoothEnabled(false)
+        advanceUntilIdle()
+        assertEquals("120", session.state.value!!.bluetooth.draft)
+        assertTrue(session.state.value!!.dirty(SettingsPart.BLUETOOTH))
+        session.discard(SettingsPart.BLUETOOTH)
+        assertEquals("0", session.state.value!!.bluetooth.draft)
+        assertFalse(session.state.value!!.dirty(SettingsPart.BLUETOOTH))
         session.close()
     }
 }

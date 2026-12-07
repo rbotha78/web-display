@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +91,7 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
         }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme()) {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -120,6 +122,11 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
                 modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Your displays", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    Text("${statuses.count { it.online }} online / ${statuses.size} total",
+                        style = MaterialTheme.typography.labelLarge)
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(
                         onClick = viewModel::refresh,
@@ -331,6 +338,22 @@ private fun DeviceCard(
                 }
                 Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(start = 8.dp))
             }
+            if (status.certificateChanged) {
+                Text("The device certificate changed. Confirm its new fingerprint before trusting it again.",
+                    color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = onReenroll) { Text("Trust again") }
+            }
+            if (status.keyRejected) {
+                Text("The device rejected this manager's key.", color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = onReenroll) { Text("Enrol again") }
+            }
+            if (status.firmwareOutdated) {
+                Text("Firmware ${status.version} is older than ${status.minFirmware}. Update from the device admin page.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+            if (status.error != null && !status.certificateChanged && !status.keyRejected) {
+                Text(status.error, color = MaterialTheme.colorScheme.error)
+            }
             if (expanded) {
                 Text(
                     (status.addresses.takeIf { it.size > 1 }?.joinToString(", ") ?: status.host) +
@@ -344,22 +367,6 @@ private fun DeviceCard(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (status.certificateChanged) {
-                    Text("The device certificate changed. Confirm its new fingerprint before trusting it again.",
-                        color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = onReenroll) { Text("Trust again") }
-                }
-                if (status.keyRejected) {
-                    Text("The device rejected this manager's key.", color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = onReenroll) { Text("Enrol again") }
-                }
-                if (status.firmwareOutdated) {
-                    Text("Firmware ${status.version} is older than ${status.minFirmware}. Update from the device admin page.",
-                        color = MaterialTheme.colorScheme.error)
-                }
-                if (status.error != null && !status.certificateChanged && !status.keyRejected) {
-                    Text(status.error, color = MaterialTheme.colorScheme.error)
-                }
                 if (healthy && !status.firmwareOutdated) {
                     PlayerControls(
                         player = player ?: PlayerState(),

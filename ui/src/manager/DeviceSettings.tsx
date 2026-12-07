@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DeviceApiContext } from "../DeviceApiContext";
 import { Dashboard } from "../components/Dashboard";
+import { SettingsDrafts, useSettingsNavigation } from "../components/SettingsDrafts";
 import type { Notice } from "../components/Toast";
 import { settingsApi, type Device } from "./api";
 
@@ -9,6 +10,15 @@ export function DeviceSettings({ device, notify, close }: {
   notify: (text: string, kind?: Notice["kind"]) => void;
   close: () => void;
 }) {
+  return <SettingsDrafts><DeviceSettingsContent device={device} notify={notify} close={close} /></SettingsDrafts>;
+}
+
+function DeviceSettingsContent({ device, notify, close }: {
+  device: Device;
+  notify: (text: string, kind?: Notice["kind"]) => void;
+  close: () => void;
+}) {
+  const navigation = useSettingsNavigation();
   const [connection, setConnection] = useState<{
     api: ReturnType<typeof settingsApi>; lifetime: AbortController;
   } | null>(null);
@@ -24,10 +34,9 @@ export function DeviceSettings({ device, notify, close }: {
   }, [connection, notify]);
   const expired = useCallback(() => {
     if (!connection?.lifetime.signal.aborted) {
-      notify("The device rejected the manager key. Enrol this device again.", "error");
-      close();
+      notify("The device rejected the manager key. Your drafts remain here; enrol this device again after closing configuration.", "error");
     }
-  }, [connection, notify, close]);
+  }, [connection, notify]);
 
   return <section aria-label={`Configuration for ${device.name}`} className="manager-settings">
     <header className="topbar">
@@ -35,9 +44,7 @@ export function DeviceSettings({ device, notify, close }: {
         <h2>{device.name}: configuration</h2>
         <p className="muted">Changes are saved on this display, not in the manager.</p>
       </div>
-      <button type="button" onClick={() => {
-        if (window.confirm("Close configuration? Any unsaved edits will be discarded.")) close();
-      }}>Back to devices</button>
+      <button type="button" onClick={() => navigation?.navigate(close)}>Back to devices</button>
     </header>
     {connection ? <DeviceApiContext.Provider value={connection.api}>
       <Dashboard canManageKeys={false} notify={notifyLive} onExpired={expired} />

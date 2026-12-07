@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { RailDataConfig } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -15,6 +16,8 @@ export function RailDataCard({ notify, fail }: Props) {
   const [detailsApiKey, setDetailsApiKey] = useState("");
   const [refreshSeconds, setRefreshSeconds] = useState(60);
   const [busy, setBusy] = useState(false);
+  useSettingsDraft("National Rail", !!config && (refreshSeconds !== config.refresh_seconds ||
+    !!apiKey || !!detailsApiKey), busy);
 
   useEffect(() => {
     api.railDataConfig().then((saved) => {
@@ -69,21 +72,21 @@ export function RailDataCard({ notify, fail }: Props) {
       </p>
       <label>
         Departure Board API key
-        <input type="password" autoComplete="new-password" maxLength={512}
+        <input type="password" autoComplete="new-password" maxLength={512} disabled={busy}
           required={!config?.board_configured} value={apiKey}
           placeholder={config?.board_configured ? "Leave blank to keep saved key" : "Enter API key"}
           onChange={(event) => setApiKey(event.target.value)} />
       </label>
       <label>
         Service Details API key
-        <input type="password" autoComplete="new-password" maxLength={512}
+        <input type="password" autoComplete="new-password" maxLength={512} disabled={busy}
           required={!config?.details_configured} value={detailsApiKey}
           placeholder={config?.details_configured ? "Leave blank to keep saved key" : "Enter API key"}
           onChange={(event) => setDetailsApiKey(event.target.value)} />
       </label>
       <label>
         Refresh interval (seconds)
-        <input type="number" min={30} step={1} required value={refreshSeconds}
+        <input type="number" min={30} step={1} required value={refreshSeconds} disabled={busy}
           onChange={(event) => setRefreshSeconds(event.target.valueAsNumber)} />
       </label>
       <div className="actions">

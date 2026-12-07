@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MusicBrowseItem, MusicFilters, MusicStation, SmartPlaylistCriteria } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
   disabled: boolean;
@@ -20,12 +21,17 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
   const [filterAttempt, setFilterAttempt] = useState(0);
   const [working, setWorking] = useState(false);
   const [count, setCount] = useState<number | null>(null);
+  const initialLibrary = useRef("");
+  const dirty = criteria.library !== initialLibrary.current || !!title || !!(criteria.decade || criteria.genre || criteria.mood ||
+    criteria.rating || criteria.play_comparison || criteria.play_count);
+  useSettingsDraft("Smart playlist", dirty, working);
 
   useEffect(() => {
     let active = true;
     api.musicBrowse().then((result) => {
       if (!active) return;
       setLibraries(result.items);
+      initialLibrary.current = result.items[0]?.id ?? "";
       setCriteria({
         library: result.items[0]?.id ?? "", decade: "", genre: "", mood: "", rating: "",
         play_comparison: "", play_count: "",
@@ -46,6 +52,9 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
   }, [criteria.library, filterAttempt, fail]);
 
   function change(field: keyof SmartPlaylistCriteria, value: string) {
+    if (field === "library" && value !== criteria.library &&
+      (criteria.decade || criteria.genre || criteria.mood || criteria.rating || criteria.play_comparison || criteria.play_count) &&
+      !window.confirm("Changing libraries clears the selected filters. Continue?")) return;
     setCount(null);
     if (field === "library") {
       setFilters(null);
@@ -141,7 +150,9 @@ export function SmartPlaylistBuilder({ disabled, onCreated, onClose, fail }: {
       <button type="button" disabled={!valid} onClick={() => void submit(false)}>Preview matching tracks</button>
       <button type="button" disabled={!valid || !title.trim() || count === 0}
         onClick={() => void submit(true)}>Create playlist in Plex</button>
-      <button type="button" onClick={onClose}>Close smart playlist builder</button>
+      <button type="button" onClick={() => {
+        if (!dirty || window.confirm("Discard the unsaved smart playlist and close the builder?")) onClose();
+      }}>Close smart playlist builder</button>
     </div>
   </fieldset>;
 }

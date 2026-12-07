@@ -3,11 +3,18 @@ import { api, setCsrf, type Session } from "./api";
 import { AuthCard } from "./components/AuthCard";
 import { Dashboard } from "./components/Dashboard";
 import { Toast, type Notice } from "./components/Toast";
+import { SettingsDrafts, useSettingsNavigation } from "./components/SettingsDrafts";
 
 type View = "loading" | "pair" | "login" | "admin";
 
 export function App() {
+  return <SettingsDrafts><AppContent /></SettingsDrafts>;
+}
+
+function AppContent() {
+  const navigation = useSettingsNavigation();
   const [view, setView] = useState<View>("loading");
+  const [hasDashboard, setHasDashboard] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [canManageKeys, setCanManageKeys] = useState(true);
   const initialSession = useRef<Promise<Session> | null>(null);
@@ -33,6 +40,7 @@ export function App() {
         if (!cancelled) {
           setCsrf(session.csrf);
           setCanManageKeys(session.can_manage_keys !== false);
+          setHasDashboard(true);
           setView("admin");
         }
       } catch (loginError) {
@@ -58,6 +66,7 @@ export function App() {
   const signedIn = (csrf: string, text?: string) => {
     setCsrf(csrf);
     setCanManageKeys(true);
+    setHasDashboard(true);
     setView("admin");
     if (text) notify(text, "success");
   };
@@ -69,6 +78,7 @@ export function App() {
       // The session is dropped locally either way.
     }
     setCsrf("");
+    setHasDashboard(false);
     setView("login");
   };
 
@@ -77,7 +87,7 @@ export function App() {
       <header className="topbar">
         <h1>Web Display</h1>
         {view === "admin" && (
-          <button className="ghost" onClick={signOut}>
+          <button className="ghost" onClick={() => navigation?.navigate(() => void signOut())}>
             Sign out
           </button>
         )}
@@ -91,7 +101,9 @@ export function App() {
             notify={notify}
           />
         )}
-        {view === "admin" && <Dashboard notify={notify} onExpired={onExpired} canManageKeys={canManageKeys} />}
+        {hasDashboard && <div hidden={view !== "admin"}>
+          <Dashboard notify={notify} onExpired={onExpired} canManageKeys={canManageKeys} />
+        </div>}
       </main>
       <Toast notice={notice} />
     </div>

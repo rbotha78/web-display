@@ -53,8 +53,8 @@ function mockFetch(routes: Record<string, Handler>) {
 
 const unauthorised = { status: 401, body: { error: "login required" } };
 
-async function openGlobalSettings() {
-  const button = await screen.findByRole("button", { name: "Global settings" });
+async function openSettings(category: "Display & carousel" | "Network" | "Maintenance") {
+  const button = await screen.findByRole("button", { name: category });
   await act(async () => { fireEvent.click(button); });
 }
 
@@ -76,7 +76,7 @@ test("exchanges a manager link once, clears the fragment and limits key manageme
     "PUT /api/config": () => ({ body: { url: "", auto_ap: false } }),
   }));
   render(<StrictMode><App /></StrictMode>);
-  await openGlobalSettings();
+  await openSettings("Display & carousel");
   await waitFor(() => expect((screen.getByLabelText("Web page URL") as HTMLInputElement).value).toBe("https://example.com"));
   fireEvent.click(await screen.findByText("Save settings"));
   await screen.findByText(/Settings saved/);
@@ -87,6 +87,7 @@ test("exchanges a manager link once, clears the fragment and limits key manageme
   expect(calls.some((call) => call.path === "/api/keys")).toBe(false);
   const save = calls.find((call) => call.init.method === "PUT")!;
   expect((save.init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("delegated");
+  await openSettings("Maintenance");
   expect(screen.getByText(/Signed in through the display manager/)).toBeTruthy();
 });
 
@@ -145,7 +146,7 @@ test("dashboard loads settings and saves them with the CSRF token", async () => 
       audio_output: "alsa/plughw:CARD=Headphones,DEV=0", audio_volume: 65, audio_normalize: false } }),
   });
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Display & carousel");
   const url = (await screen.findByLabelText("Web page URL")) as HTMLInputElement;
   await waitFor(() => expect(url.value).toBe("https://example.com"));
   expect(await screen.findByText("Online (3/3)")).toBeTruthy();
@@ -200,7 +201,7 @@ test("renaming the device posts the validated hostname", async () => {
     "POST /api/hostname": () => ({ status: 202, body: { hostname: "lobby", changed: true } }),
   });
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Network");
   const input = (await screen.findByLabelText("Device hostname")) as HTMLInputElement;
   await waitFor(() => expect(input.value).toBe("web-display"));
   fireEvent.change(input, { target: { value: "Lobby" } });
@@ -238,37 +239,68 @@ function dashboardRoutes(extra: Record<string, Handler>): Record<string, Handler
   };
 }
 
-test("administration opens on global settings and preserves drafts when switching to the carousel", async () => {
+test("category navigation preserves drafts until the user explicitly discards them", async () => {
   const calls = mockFetch(dashboardRoutes({}));
   render(<App />);
-  await screen.findByRole("region", { name: "Global settings" });
-  expect(screen.getByRole("button", { name: "Global settings" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.queryByRole("region", { name: "Carousel configuration" })).toBeNull();
+  await screen.findByRole("region", { name: "Overview" });
+  fireEvent.click(screen.getByRole("button", { name: "Display & carousel" }));
   const url = await screen.findByLabelText("Web page URL") as HTMLInputElement;
   await waitFor(() => expect(url.value).toBe("https://example.com"));
-  fireEvent.change(url, { target: { value: "https://global-draft.example" } });
-
-  fireEvent.click(screen.getByRole("button", { name: "Carousel" }));
-  expect(screen.getByRole("button", { name: "Carousel" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.queryByRole("region", { name: "Global settings" })).toBeNull();
-  expect(screen.queryByText(/Experimental:|scene changes relaunch the browser/)).toBeNull();
-  await waitFor(() => expect((screen.getByLabelText("New scene type") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.click(screen.getByText("Add scene"));
-  fireEvent.change(screen.getByLabelText("Scene web page URL"), {
-    target: { value: "https://carousel-draft.example" },
-  });
-
-  await openGlobalSettings();
-  expect(screen.queryByRole("region", { name: "Carousel configuration" })).toBeNull();
-  expect(url.value).toBe("https://global-draft.example");
-
-  fireEvent.click(screen.getByRole("button", { name: "Carousel" }));
-  expect(screen.queryByRole("region", { name: "Global settings" })).toBeNull();
-  expect((screen.getByLabelText("Scene web page URL") as HTMLInputElement).value).toBe("https://carousel-draft.example");
-  await openGlobalSettings();
-  expect(url.value).toBe("https://global-draft.example");
-  expect(calls.filter((call) => call.path === "/api/playlist")).toHaveLength(1);
+  fireEvent.change(url, { target: { value: "https://draft.example" } });
+  fireEvent.click(screen.getByRole("button", { name: "Network" }));
+  const dialog = screen.getByRole("dialog", { name: "Unsaved changes" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Stay and review" }));
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(url.value).toBe("https://draft.example");
+  fireEvent.click(screen.getByRole("button", { name: "Network" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  expect(screen.getByRole("region", { name: "Network" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Display & carousel" }));
+  await waitFor(() => expect((screen.getByLabelText("Web page URL") as HTMLInputElement).value).toBe("https://example.com"));
   expect(calls.some((call) => call.init.method === "PUT")).toBe(false);
+});
+
+test("a failed save keeps the draft and continues to guard navigation", async () => {
+  mockFetch(dashboardRoutes({
+    "PUT /api/config": () => ({ status: 500, body: { error: "Save failed" } }),
+  }));
+  render(<App />);
+  await openSettings("Display & carousel");
+  const url = await screen.findByLabelText("Web page URL") as HTMLInputElement;
+  await waitFor(() => expect(url.value).toBe("https://example.com"));
+  fireEvent.change(url, { target: { value: "https://draft.example" } });
+  fireEvent.click(screen.getByText("Save settings"));
+  expect(await screen.findByText("Save failed")).toBeTruthy();
+  expect(url.value).toBe("https://draft.example");
+  fireEvent.click(screen.getByRole("button", { name: "Network" }));
+  expect(screen.getByRole("dialog", { name: "Unsaved changes" })).toBeTruthy();
+});
+
+test("in-flight saves cannot be discarded and their inputs cannot be changed", async () => {
+  mockFetch(dashboardRoutes({}));
+  const originalFetch = globalThis.fetch;
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn((path: string, init?: RequestInit) => {
+    if (path === "/api/config" && init?.method === "PUT") {
+      return new Promise<Response>((resolve) => { finish = resolve; });
+    }
+    return originalFetch(path, init);
+  }));
+  render(<App />);
+  await openSettings("Display & carousel");
+  const url = await screen.findByLabelText("Web page URL") as HTMLInputElement;
+  await waitFor(() => expect(url.value).toBe("https://example.com"));
+  fireEvent.change(url, { target: { value: "https://draft.example" } });
+  fireEvent.click(screen.getByText("Save settings"));
+  expect(url.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Network" }));
+  expect((screen.getByRole("button", { name: "Discard changes" }) as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => finish({
+    ok: true, status: 200, json: async () => ({ url: "https://draft.example", auto_ap: false }),
+  } as Response));
+  expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("region", { name: "Network" })).toBeTruthy();
 });
 
 test("checking for updates offers and installs a newer release", async () => {
@@ -288,7 +320,7 @@ test("checking for updates offers and installs a newer release", async () => {
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   fireEvent.click(await screen.findByText("Check for updates"));
   expect(await screen.findByText(/Version 0\.5\.1 is available \(2\.0 MB\)/)).toBeTruthy();
   fireEvent.click(screen.getByText("Install update"));
@@ -305,7 +337,7 @@ test("shows when no newer update exists", async () => {
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   fireEvent.click(await screen.findByText("Check for updates"));
   expect(await screen.findByText("No newer update is available.")).toBeTruthy();
   expect(screen.queryByText("Install update")).toBeNull();
@@ -320,7 +352,7 @@ test("uploading an update file sends the raw bytes with the CSRF token", async (
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   const input = (await screen.findByLabelText("Signed update file")) as HTMLInputElement;
   const file = new File(["bundle"], "web-display-update-0.5.2.wdupdate");
   fireEvent.change(input, { target: { files: [file] } });
@@ -341,7 +373,7 @@ test("a rejected update shows the device's reason", async () => {
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   const input = (await screen.findByLabelText("Signed update file")) as HTMLInputElement;
   fireEvent.change(input, { target: { files: [new File(["x"], "bad.wdupdate")] } });
   fireEvent.click(screen.getByText("Upload and install"));
@@ -361,7 +393,7 @@ test("an installed but not yet running update asks for a restart", async () => {
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   expect(await screen.findByText(/Version 0\.5\.1 is installed and starts after a restart/)).toBeTruthy();
   expect(screen.getByText("Restart now")).toBeTruthy();
 });
@@ -381,7 +413,7 @@ test("lists and revokes manager keys", async () => {
     },
   });
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   const revokes = await screen.findAllByText("Revoke");
   expect(revokes).toHaveLength(2);
   fireEvent.click(revokes[0]);
@@ -412,7 +444,7 @@ test("development devices list, add and remove SSH keys", async () => {
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   expect(await screen.findByText("laptop")).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("Public key"), {
@@ -435,7 +467,7 @@ test("hides the SSH key card on release firmware", async () => {
     }),
   );
   render(<App />);
-  await openGlobalSettings();
+  await openSettings("Maintenance");
   await screen.findByText("Check for updates");
   expect(screen.queryByText("Development SSH keys")).toBeNull();
 });

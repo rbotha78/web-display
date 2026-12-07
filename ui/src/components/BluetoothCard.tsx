@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BluetoothDevice, BluetoothStatus } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -16,35 +17,47 @@ export function BluetoothCard({ notify, fail, active = true }: Props) {
   const [selected, setSelected] = useState("");
   const [delay, setDelay] = useState(0);
   const [busy, setBusy] = useState<"" | "scan" | "pair" | "save">("");
+  const initialized = useRef(false);
+  const savedDelay = useRef(0);
+  const revision = useRef(0);
+  useSettingsDraft("Bluetooth delay", !!status && delay !== status.delay_ms, busy !== "");
 
-  const apply = useCallback((value: BluetoothStatus) => {
+  const apply = useCallback((value: BluetoothStatus, resetDelay = false) => {
     setStatus(value);
-    setDelay(value.delay_ms);
+    const previous = savedDelay.current;
+    if (!initialized.current || resetDelay) setDelay(value.delay_ms);
+    else setDelay((current) => current === previous ? value.delay_ms : current);
+    savedDelay.current = value.delay_ms;
+    initialized.current = true;
   }, []);
 
   const refresh = useCallback(async () => {
+    const version = revision.current;
     try {
-      setStatus(await api.bluetooth());
+      const value = await api.bluetooth();
+      if (version === revision.current) apply(value);
     } catch (error) {
       fail(error);
     }
-  }, [fail]);
+  }, [apply, fail]);
 
   useEffect(() => {
     if (!active) return;
-    api.bluetooth().then(apply).catch(fail);
+    void refresh();
     const timer = window.setInterval(() => void refresh(), 10000);
     return () => window.clearInterval(timer);
   }, [active, apply, fail, refresh]);
 
-  const run = async (kind: typeof busy, work: () => Promise<BluetoothStatus>, done: string) => {
+  const run = async (kind: typeof busy, work: () => Promise<BluetoothStatus>, done: string, resetDelay = false) => {
+    revision.current++;
     setBusy(kind);
     try {
-      apply(await work());
+      apply(await work(), resetDelay);
       notify(done, "success");
     } catch (error) {
       fail(error);
     } finally {
+      revision.current++;
       setBusy("");
     }
   };
@@ -96,11 +109,11 @@ export function BluetoothCard({ notify, fail, active = true }: Props) {
               </label>
               <form className="row" onSubmit={(event) => {
                 event.preventDefault();
-                void run("save", () => api.saveBluetooth({ delay_ms: delay }), "Speaker delay saved.");
+                void run("save", () => api.saveBluetooth({ delay_ms: delay }), "Speaker delay saved.", true);
               }}>
                 <label className="grow">
                   Extra speaker delay (ms)
-                  <input type="number" min="-1000" max="1000" step="10" required value={delay}
+                  <input type="number" min="-1000" max="1000" step="10" required value={delay} disabled={busy !== ""}
                     onChange={(event) => setDelay(event.target.valueAsNumber)} />
                 </label>
                 <button disabled={busy !== "" || delay === status.delay_ms}>Save delay</button>

@@ -19,7 +19,24 @@ interface SettingsBackend {
     suspend fun installUpdate(id: String): String
 }
 
-enum class SettingsTab { GLOBAL, CAROUSEL }
+enum class SettingsTab(val label: String) {
+    OVERVIEW("Overview"), DISPLAY("Display & carousel"), AUDIO("Audio & music"),
+    INTEGRATIONS("Integrations"), NETWORK("Network"), MAINTENANCE("Maintenance"),
+}
+
+data class SmartPlaylistDraft(
+    val library: String = "",
+    val initialLibrary: String = "",
+    val decade: String = "",
+    val genre: String = "",
+    val mood: String = "",
+    val rating: String = "",
+    val playComparison: String = "",
+    val playCount: String = "",
+    val title: String = "",
+) {
+    fun dirty() = library != initialLibrary || listOf(decade, genre, mood, rating, playComparison, playCount, title).any { it.isNotEmpty() }
+}
 
 enum class SettingsPart(val path: String, val label: String) {
     DISPLAY("/api/config", "Display"),
@@ -68,11 +85,11 @@ data class PlexPicker(
 
 data class SettingsState(
     val identity: DeviceIdentity,
-    val tab: SettingsTab = SettingsTab.GLOBAL,
+    val tab: SettingsTab = SettingsTab.OVERVIEW,
     val working: String? = null,
     val display: Section<DisplayConfig, DisplayDraft> = Section(),
     val audio: Section<List<AudioOutput>, Unit> = Section(),
-    val bluetooth: Section<BluetoothStatus, Unit> = Section(),
+    val bluetooth: Section<BluetoothStatus, String> = Section(),
     val bluetoothScan: List<BluetoothDevice>? = null,
     val bluetoothSelectedAddress: String = "",
     val sleep: Section<SleepConfig, SleepSchedule> = Section(),
@@ -89,6 +106,7 @@ data class SettingsState(
     val updateCheck: UpdateCheck? = null,
     val playback: PlaybackStatus? = null,
     val picker: PlexPicker? = null,
+    val smartPlaylist: SmartPlaylistDraft? = null,
 ) {
     fun dirtyParts(): List<SettingsPart> = SettingsSession.bindings.filter { it.value.dirty(this) }.keys.toList()
     fun dirty(part: SettingsPart): Boolean = SettingsSession.bindings[part]?.dirty(this) == true
@@ -124,7 +142,7 @@ class SettingsSession(
             SettingsPart.AUDIO to Binding({ it.audio }, { s, v -> s.copy(audio = v) },
                 SettingsRules::parseAudioOutputs, { null }),
             SettingsPart.BLUETOOTH to Binding({ it.bluetooth }, { s, v -> s.copy(bluetooth = v) },
-                SettingsRules::parseBluetooth, { null }, tracksDrafts = false),
+                SettingsRules::parseBluetooth, { it.delayMs.toString() }),
             SettingsPart.SLEEP to Binding({ it.sleep }, { s, v -> s.copy(sleep = v) },
                 SettingsRules::parseSleep, { it.schedule }),
             SettingsPart.PLEX to Binding({ it.plex }, { s, v -> s.copy(plex = v) },
@@ -140,8 +158,7 @@ class SettingsSession(
             SettingsPart.STATUS to Binding({ it.status }, { s, v -> s.copy(status = v) },
                 SettingsRules::parseDeviceInfo, { it.hostname }),
             SettingsPart.NETWORK to Binding({ it.network }, { s, v -> s.copy(network = v) },
-                SettingsRules::parseNetwork, { WifiDraft(it.country.takeIf { c -> c != "00" }.orEmpty()) },
-                tracksDrafts = false),
+                SettingsRules::parseNetwork, { WifiDraft(it.country.takeIf { c -> c != "00" }.orEmpty()) }),
             SettingsPart.UPDATES to Binding({ it.updates }, { s, v -> s.copy(updates = v) },
                 SettingsRules::parseUpdate, { null }),
             SettingsPart.PLAYLIST to Binding({ it.playlist }, { s, v -> s.copy(playlist = v) },
@@ -230,6 +247,12 @@ class SettingsSession(
     // ---------- Draft edits ----------
 
     fun editDisplay(change: (DisplayDraft) -> DisplayDraft) = edit({ it.display }, { s, v -> s.copy(display = v) }, change)
+    fun editBluetoothDelay(value: String) = edit({ it.bluetooth }, { s, v -> s.copy(bluetooth = v) }) { value }
+    fun startSmartPlaylist() = mutable.update { it?.copy(smartPlaylist = SmartPlaylistDraft()) }
+    fun editSmartPlaylist(change: (SmartPlaylistDraft) -> SmartPlaylistDraft) = mutable.update { state ->
+        state?.copy(smartPlaylist = state.smartPlaylist?.let(change))
+    }
+    fun discardSmartPlaylist() = mutable.update { it?.copy(smartPlaylist = null) }
     fun editSleep(change: (SleepSchedule) -> SleepSchedule) = edit({ it.sleep }, { s, v -> s.copy(sleep = v) }, change)
     fun editPlex(change: (PlexDraft) -> PlexDraft) = edit({ it.plex }, { s, v -> s.copy(plex = v) }, change)
     fun editMusic(change: (MusicDraft) -> MusicDraft) = edit({ it.music }, { s, v -> s.copy(music = v) }, change)
@@ -332,7 +355,9 @@ class SettingsSession(
                 }
             }
             val saved = binding.parse(backend.send(id, "PUT", part.path, body, 60_000))
-            if (current()) updateSection(part) { Section(server = saved, draft = binding.draft(saved)) }
+            if (current()) updateSection(part) {
+                Section(server = saved, draft = if (it.draft == section.draft) binding.draft(saved) else it.draft)
+            }
             if (current()) success?.let(notify)
             after(saved)
         }
@@ -404,7 +429,9 @@ class SettingsSession(
         }
         mutate("Saving speaker delay", SettingsPart.BLUETOOTH) { id, current ->
             val saved = SettingsRules.parseBluetooth(backend.send(id, "PUT", SettingsPart.BLUETOOTH.path, body, 60_000))
-            if (current()) ownWrite(SettingsPart.BLUETOOTH, saved)
+            if (current()) updateSection(SettingsPart.BLUETOOTH) {
+                Section(server = saved, draft = if (it.draft == value) saved.delayMs.toString() else it.draft)
+            }
         }
     }
 
@@ -461,7 +488,7 @@ class SettingsSession(
             if (!current()) return@mutate
             updateSection(SettingsPart.STATUS) { section ->
                 val info = (section.server as DeviceInfo?)?.copy(hostname = hostname) ?: DeviceInfo(hostname, emptyList())
-                Section(server = info, draft = hostname)
+                Section(server = info, draft = if (section.draft == draft) hostname else section.draft)
             }
             notify(if (result.optBoolean("changed", true)) "Hostname changed to $hostname." else "Hostname is already $hostname.")
         }
@@ -475,8 +502,16 @@ class SettingsSession(
         mutate("Setting the Wi-Fi country", SettingsPart.NETWORK) { id, current ->
             backend.send(id, "POST", "/api/wifi/country", body, 60_000)
             if (current()) {
+                mutable.update { state ->
+                    state?.copy(network = state.network.copy(
+                        server = state.network.server?.copy(country = body.getString("country")),
+                        draft = state.network.draft?.let {
+                            if (it.country == draft.country) it.copy(country = body.getString("country")) else it
+                        },
+                    ))
+                }
                 notify("Wi-Fi country set.")
-                load(setOf(SettingsPart.NETWORK), discard = true)
+                load(setOf(SettingsPart.NETWORK), discard = false)
             }
         }
     }
@@ -485,23 +520,23 @@ class SettingsSession(
         val networks = SettingsRules.parseScan(backend.send(id, "POST", "/api/wifi/scan", JSONObject(), 90_000))
         if (!current()) return@mutate
         mutable.update { state ->
-            state?.copy(scan = networks, network = state.network.copy(draft = state.network.draft?.copy(
-                ssid = state.network.draft.ssid.takeIf { s -> networks.any { it.ssid == s } } ?: networks.firstOrNull()?.ssid.orEmpty(),
-            )))
+            state?.copy(scan = networks)
         }
         notify("${networks.size} networks found.")
     }
 
     fun connectWifi() {
         val draft = mutable.value?.network?.draft ?: return
-        // The password is discarded from the draft before any request is made.
-        editWifi { it.copy(password = "") }
         val body = try { SettingsRules.connectPayload(draft.ssid, draft.password) } catch (error: IllegalArgumentException) {
             setError(SettingsPart.NETWORK, error.message); notify(error.message.orEmpty()); return
         }
         mutate("Connecting to ${draft.ssid}", SettingsPart.NETWORK) { id, current ->
             backend.send(id, "POST", "/api/wifi/connect", body, 120_000)
             if (current()) {
+                editWifi {
+                    if (it.ssid == draft.ssid && it.password == draft.password) it.copy(ssid = "", password = "")
+                    else it
+                }
                 notify("Connected to ${draft.ssid}.")
                 load(setOf(SettingsPart.NETWORK), discard = false)
             }

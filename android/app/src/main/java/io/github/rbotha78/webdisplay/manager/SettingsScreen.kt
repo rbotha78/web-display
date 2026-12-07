@@ -42,38 +42,60 @@ fun SettingsScreen(state: SettingsState, editor: SettingsSession, viewModel: Man
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
     val ask: (Confirmation) -> Unit = { confirm = it }
     val dirty = state.dirtyParts()
+    val dirtyLabels = dirty.map { it.label } + if (state.smartPlaylist?.dirty() == true) listOf("Smart playlist") else emptyList()
     val working = state.working != null
-    val leave = {
-        if (dirty.isEmpty()) viewModel.closeSettings()
-        else ask(Confirmation(
-            "Discard unsaved changes?",
-            "Unsaved changes in ${dirty.joinToString { it.label }} will be lost.",
-            "Discard and close",
-        ) { viewModel.closeSettings() })
+    val navigate: (() -> Unit) -> Unit = { action ->
+        when {
+            working -> ask(Confirmation("Operation in progress", "Wait for the current operation to finish.",
+                "OK") {})
+            dirtyLabels.isEmpty() -> action()
+            else -> ask(Confirmation(
+                "Discard unsaved changes?",
+                "Unsaved changes in ${dirtyLabels.joinToString()} will be lost. Stay to save each section separately.",
+                "Discard changes",
+            ) {
+                dirty.forEach(editor::discard)
+                editor.discardSmartPlaylist()
+                action()
+            })
+        }
     }
+    val leave = { navigate { viewModel.closeSettings() } }
     BackHandler(onBack = leave)
 
     LazyColumn(
         modifier = modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Header(state, dirty, working, editor, ask, leave) }
-        if (state.tab == SettingsTab.GLOBAL) {
+        item { Header(state, dirty, working, editor, ask, leave, navigate) }
+        when (state.tab) {
+        SettingsTab.OVERVIEW -> item {
+            Hint("Choose a category to manage this display. Each section saves separately.")
+        }
+        SettingsTab.DISPLAY -> {
             item { DisplaySection(state, editor, working) }
-            item { BluetoothSection(state, editor, working, ask) }
+            item { CarouselEditor(state, editor, working, ask) }
             item { SleepSection(state, editor, working) }
+        }
+        SettingsTab.AUDIO -> {
+            item { BluetoothSection(state, editor, working, ask) }
+            item { MusicSection(state, editor, working, ask) }
+        }
+        SettingsTab.INTEGRATIONS -> {
             item { PlexSection(state, editor, working, ask) }
-            item { MusicSection(state, editor, working) }
             item { RailSection(state, editor, working, ask) }
             item { WeatherSection(state, editor, working, ask) }
+        }
+        SettingsTab.NETWORK -> {
             item { HostnameSection(state, editor, working, ask) }
             item { WifiSection(state, editor, working, ask) }
+        }
+        SettingsTab.MAINTENANCE -> {
             item { UpdatesSection(state, editor, working, ask) }
             item { SshSection(state, viewModel) }
             item { ApiKeysNote() }
             item { RestartSection(state, editor, working, ask) }
-        } else {
-            item { CarouselEditor(state, editor, working, ask) }
+        }
         }
         item { Text("", Modifier.padding(bottom = 24.dp)) }
     }
@@ -98,6 +120,7 @@ private fun Header(
     editor: SettingsSession,
     ask: (Confirmation) -> Unit,
     leave: () -> Unit,
+    navigate: (() -> Unit) -> Unit,
 ) {
     val identity = state.identity
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -119,22 +142,22 @@ private fun Header(
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val globalDirty = dirty.count { it != SettingsPart.PLAYLIST }
-            TabButton("Global settings" + if (globalDirty > 0) " •" else "", state.tab == SettingsTab.GLOBAL) {
-                editor.setTab(SettingsTab.GLOBAL)
-            }
-            TabButton("Carousel" + if (SettingsPart.PLAYLIST in dirty) " •" else "", state.tab == SettingsTab.CAROUSEL) {
-                editor.setTab(SettingsTab.CAROUSEL)
+            SettingsTab.entries.forEach { tab ->
+                TabButton(tab.label, state.tab == tab) {
+                    if (state.tab != tab) navigate { editor.setTab(tab) }
+                }
             }
             TextButton(onClick = {
-                if (dirty.isEmpty()) editor.reload()
+                val labels = dirty.map { it.label } + if (state.smartPlaylist?.dirty() == true) listOf("Smart playlist") else emptyList()
+                if (labels.isEmpty()) { editor.discardSmartPlaylist(); editor.reload() }
                 else ask(Confirmation("Reload all settings?",
-                    "Reloading replaces unsaved changes in ${dirty.joinToString { it.label }} with the device's current settings.",
-                    "Discard and reload") { editor.reload() })
+                    "Reloading replaces unsaved changes in ${labels.joinToString()} with the device's current settings.",
+                    "Discard and reload") { editor.discardSmartPlaylist(); editor.reload() })
             }, enabled = !working) { Text("Reload all") }
             TextButton(onClick = leave) { Text("Close") }
         }
-        if (dirty.isNotEmpty()) Hint("Unsaved: ${dirty.joinToString { it.label }}. Each section saves separately.")
+        val labels = dirty.map { it.label } + if (state.smartPlaylist?.dirty() == true) listOf("Smart playlist") else emptyList()
+        if (labels.isNotEmpty()) Hint("Unsaved: ${labels.joinToString()}. Each section saves separately.")
     }
 }
 
@@ -205,7 +228,8 @@ private fun BluetoothSection(
     working: Boolean,
     ask: (Confirmation) -> Unit,
 ) {
-    SectionCard("Bluetooth speaker", state.bluetooth, SettingsPart.BLUETOOTH, editor, false, working) { server, _ ->
+    SectionCard("Bluetooth speaker", state.bluetooth, SettingsPart.BLUETOOTH, editor,
+        state.dirty(SettingsPart.BLUETOOTH), working) { server, draft ->
         if (!server.supported) {
             Hint("This display's base image does not include Bluetooth audio. Flash a newer image to use a speaker.")
             return@SectionCard
@@ -230,10 +254,8 @@ private fun BluetoothSection(
                 enabled = !working,
                 switch = true,
             )
-            var delay by remember(state.identity.id, server.address, server.delayMs) {
-                mutableStateOf(server.delayMs.toString())
-            }
-            DraftField(delay, { delay = it }, "Extra speaker delay (ms)", number = true, signedNumber = true, maxLength = 5)
+            val delay = draft ?: return@SectionCard
+            DraftField(delay, editor::editBluetoothDelay, "Extra speaker delay (ms)", number = true, signedNumber = true, maxLength = 5)
             val delayValue = delay.trim().toIntOrNull()
             if (delayValue == null || delayValue !in -1000..1000) {
                 ErrorText("Enter a whole number from -1000 to 1000 ms.")
@@ -362,7 +384,7 @@ private fun musicSourceOptions(emptyTitle: String, selected: String, stations: L
     }
 
 @Composable
-private fun MusicSection(state: SettingsState, editor: SettingsSession, working: Boolean) {
+private fun MusicSection(state: SettingsState, editor: SettingsSession, working: Boolean, ask: (Confirmation) -> Unit) {
     SectionCard("Background music", state.music, SettingsPart.MUSIC, editor, state.dirty(SettingsPart.MUSIC), working,
         onConflictOverwrite = { editor.saveMusic(force = true) }) { server, draft ->
         draft ?: return@SectionCard
@@ -411,7 +433,7 @@ private fun MusicSection(state: SettingsState, editor: SettingsSession, working:
                     { value -> editor.editMusic { it.copy(daySources = it.daySources + (day to value)) } }, enabled = !working && (list != null || radio.isNotEmpty()))
             }
         }
-        if (configured) MusicBuilders(state, editor, draft, working)
+        if (configured) MusicBuilders(state, editor, draft, working, ask)
         val playable = draft.stationKey.isNotEmpty() && (configured || draft.stationKey.startsWith("radio:"))
         CheckRow("Play background music", draft.enabled, { v -> editor.editMusic { it.copy(enabled = v) } },
             enabled = !working && (playable || draft.enabled), switch = true)

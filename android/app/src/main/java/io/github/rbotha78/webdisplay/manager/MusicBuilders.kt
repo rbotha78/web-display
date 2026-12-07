@@ -11,6 +11,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,36 +28,39 @@ private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
 /** Artist/album mix builder and smart playlist builder; both only change the music draft or act on explicit buttons. */
 @Composable
-fun MusicBuilders(state: SettingsState, editor: SettingsSession, draft: MusicDraft, working: Boolean) {
+fun MusicBuilders(state: SettingsState, editor: SettingsSession, draft: MusicDraft, working: Boolean, ask: (Confirmation) -> Unit) {
     var builder by remember { mutableStateOf<String?>(null) }
-    var smart by remember { mutableStateOf(false) }
+    val smart = state.smartPlaylist
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { builder = "artist"; smart = false }) { Text("Build artist mix") }
-        OutlinedButton(onClick = { builder = "album"; smart = false }) { Text("Build album mix") }
-        OutlinedButton(onClick = { smart = true; builder = null }) { Text("Create smart playlist") }
+        OutlinedButton(onClick = { builder = "artist" }, enabled = smart == null && !working) { Text("Build artist mix") }
+        OutlinedButton(onClick = { builder = "album" }, enabled = smart == null && !working) { Text("Build album mix") }
+        OutlinedButton(onClick = { editor.startSmartPlaylist(); builder = null }, enabled = smart == null && !working) { Text("Create smart playlist") }
     }
     builder?.let { kind -> MixBuilder(kind, editor, draft) { builder = null } }
-    if (smart) SmartPlaylistBuilder(editor, working) { smart = false }
+    if (smart != null) SmartPlaylistBuilder(smart, editor, working, ask)
 }
 
 @Composable
-private fun LibraryChoice(editor: SettingsSession, library: String, onLibrary: (String) -> Unit) {
+private fun LibraryChoice(editor: SettingsSession, library: String, enabled: Boolean = true, onLibrary: (String) -> Unit) {
     var libraries by remember { mutableStateOf<List<MusicBrowseItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(attempt) {
+    DisposableEffect(editor, attempt) {
+        var active = true
         error = null
         editor.lookup("/api/plex/music/browse", SettingsRules::parseMusicBrowse) { result ->
+            if (!active) return@lookup
             result.onSuccess { value ->
                 libraries = value.items
-                if (value.items.none { it.id == library }) value.items.firstOrNull()?.let { onLibrary(it.id) }
+                if (library.isEmpty()) value.items.firstOrNull()?.let { onLibrary(it.id) }
             }.onFailure { error = it.message ?: "Could not load music libraries" }
         }
+        onDispose { active = false }
     }
     val list = libraries
     when {
         list != null && list.isEmpty() -> Hint("No Plex music libraries were found.")
-        list != null -> ChoiceField("Music library", list.map { it.id to it.title }, library, onLibrary)
+        list != null -> ChoiceField("Music library", list.map { it.id to it.title }, library, onLibrary, enabled = enabled)
         error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
             ErrorText(error.orEmpty())
             TextButton(onClick = { attempt++ }) { Text("Retry") }
@@ -138,36 +142,32 @@ private fun MixBuilder(kind: String, editor: SettingsSession, draft: MusicDraft,
 }
 
 @Composable
-private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onClose: () -> Unit) {
-    var library by remember { mutableStateOf("") }
+private fun SmartPlaylistBuilder(draft: SmartPlaylistDraft, editor: SettingsSession, working: Boolean, ask: (Confirmation) -> Unit) {
+    val library = draft.library
     var filters by remember { mutableStateOf<MusicFilters?>(null) }
     var filterError by remember { mutableStateOf<String?>(null) }
-    var decade by remember { mutableStateOf("") }
-    var genre by remember { mutableStateOf("") }
-    var mood by remember { mutableStateOf("") }
-    var rating by remember { mutableStateOf("") }
-    var playComparison by remember { mutableStateOf("") }
-    var playCount by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
     var count by remember { mutableStateOf<Int?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(library) {
-        if (library.isEmpty()) return@LaunchedEffect
+    DisposableEffect(editor, library) {
+        var active = true
         filters = null
         filterError = null
-        decade = ""; genre = ""; mood = ""; rating = ""
-        playComparison = ""; playCount = ""; count = null
-        editor.lookup("/api/plex/music/filters?library=${enc(library)}", SettingsRules::parseMusicFilters) { result ->
-            result.onSuccess { filters = it }.onFailure { filterError = it.message ?: "Could not load music filters" }
+        count = null
+        if (library.isNotEmpty()) {
+            editor.lookup("/api/plex/music/filters?library=${enc(library)}", SettingsRules::parseMusicFilters) { result ->
+                if (!active) return@lookup
+                result.onSuccess { filters = it }.onFailure { filterError = it.message ?: "Could not load music filters" }
+            }
         }
+        onDispose { active = false }
     }
 
     fun body(withTitle: Boolean) = try {
         problem = null
         SettingsRules.smartPlaylistPayload(
-            library, decade, genre, mood, rating, playComparison, playCount,
-            if (withTitle) title else null,
+            library, draft.decade, draft.genre, draft.mood, draft.rating, draft.playComparison, draft.playCount,
+            if (withTitle) draft.title else null,
         )
     } catch (error: IllegalArgumentException) {
         problem = error.message
@@ -178,13 +178,23 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
         HorizontalDivider()
         Text("Smart playlist", fontWeight = FontWeight.SemiBold)
         Hint("Creates a Plex smart playlist from your filters and selects it as the music source draft.")
-        LibraryChoice(editor, library) { library = it }
+        LibraryChoice(editor, library, enabled = !working) { value ->
+            val changeLibrary = {
+                editor.editSmartPlaylist { current ->
+                    if (current.library.isEmpty()) current.copy(library = value, initialLibrary = value)
+                    else current.copy(library = value, decade = "", genre = "", mood = "", rating = "", playComparison = "", playCount = "")
+                }
+            }
+            if (value != library && listOf(draft.decade, draft.genre, draft.mood, draft.rating, draft.playComparison, draft.playCount).any { it.isNotEmpty() })
+                ask(Confirmation("Change music library?", "Changing libraries clears the selected filters.", "Clear filters", changeLibrary))
+            else changeLibrary()
+        }
         filterError?.let { ErrorText(it) }
         filters?.let { f ->
             fun options(list: List<FilterChoice>) = listOf("" to "Any") + list.map { it.id to it.title }
-            ChoiceField("Decade", options(f.decade), decade, { decade = it; count = null })
-            ChoiceField("Genre", options(f.genre), genre, { genre = it; count = null })
-            ChoiceField("Mood", options(f.mood), mood, { mood = it; count = null })
+            ChoiceField("Decade", options(f.decade), draft.decade, { value -> editor.editSmartPlaylist { it.copy(decade = value) }; count = null }, enabled = !working)
+            ChoiceField("Genre", options(f.genre), draft.genre, { value -> editor.editSmartPlaylist { it.copy(genre = value) }; count = null }, enabled = !working)
+            ChoiceField("Mood", options(f.mood), draft.mood, { value -> editor.editSmartPlaylist { it.copy(mood = value) }; count = null }, enabled = !working)
             ChoiceField("Rating", listOf(
                 "" to "Any rating",
                 "unrated" to "Unrated only",
@@ -193,7 +203,7 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
                 "3" to "3 stars or more",
                 "4" to "4 stars or more",
                 "5" to "5 stars",
-            ), rating, { rating = it; count = null })
+            ), draft.rating, { value -> editor.editSmartPlaylist { it.copy(rating = value) }; count = null }, enabled = !working)
             ChoiceField("Times heard", listOf(
                 "" to "Any play count",
                 "lt" to "Fewer than",
@@ -201,17 +211,16 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
                 "eq" to "Exactly",
                 "gte" to "At least",
                 "gt" to "More than",
-            ), playComparison, {
-                playComparison = it
-                if (it.isEmpty()) playCount = ""
+            ), draft.playComparison, { value ->
+                editor.editSmartPlaylist { it.copy(playComparison = value, playCount = if (value.isEmpty()) "" else it.playCount) }
                 count = null
-            })
-            DraftField(playCount, {
-                playCount = it.filter { character -> character in '0'..'9' }
+            }, enabled = !working)
+            DraftField(draft.playCount, { value ->
+                editor.editSmartPlaylist { it.copy(playCount = value.filter { character -> character in '0'..'9' }) }
                 count = null
-            }, "Number of times heard", number = true, enabled = playComparison.isNotEmpty(), maxLength = 9)
+            }, "Number of times heard", number = true, enabled = !working && draft.playComparison.isNotEmpty(), maxLength = 9)
             count?.let { Text("$it matching tracks") }
-            DraftField(title, { title = it }, "Playlist name", maxLength = 100)
+            DraftField(draft.title, { value -> editor.editSmartPlaylist { it.copy(title = value) } }, "Playlist name", enabled = !working, maxLength = 100)
             problem?.let { ErrorText(it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
@@ -223,12 +232,16 @@ private fun SmartPlaylistBuilder(editor: SettingsSession, working: Boolean, onCl
                         SettingsRules::parseStation) { station ->
                         editor.addStation(station)
                         editor.editMusic { draft -> draft.copy(stationKey = station.key) }
-                        onClose()
+                        editor.discardSmartPlaylist()
                     } }
                 }, enabled = !working) { Text("Create in Plex") }
             }
         } ?: if (filterError == null && library.isNotEmpty()) Hint("Loading filters…") else Unit
-        TextButton(onClick = onClose) { Text("Close smart playlist builder") }
+        TextButton(onClick = {
+            if (draft.dirty()) ask(Confirmation("Discard smart playlist?",
+                "The unsaved playlist name and filters will be lost.", "Discard") { editor.discardSmartPlaylist() })
+            else editor.discardSmartPlaylist()
+        }, enabled = !working) { Text("Close smart playlist builder") }
         HorizontalDivider()
     }
 }

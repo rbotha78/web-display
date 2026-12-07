@@ -193,6 +193,7 @@ test("clears smart rules on library changes, handles empty choices and reports c
   }));
   const preview = vi.spyOn(api, "previewSmartPlaylist").mockResolvedValue({ count: 0 });
   const create = vi.spyOn(api, "createSmartPlaylist").mockRejectedValue(new Error("Plex denied playlist creation"));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   const fail = vi.fn();
   render(<MusicCard configured notify={vi.fn()} fail={fail} />);
   await screen.findByText("Music: disabled");
@@ -203,6 +204,10 @@ test("clears smart rules on library changes, handles empty choices and reports c
   fireEvent.click(screen.getByText("Preview matching tracks"));
   await screen.findByText("0 tracks match all selected criteria.");
   expect(screen.getByText("Create playlist in Plex")).toHaveProperty("disabled", true);
+  fireEvent.change(screen.getByLabelText("Smart playlist library"), { target: { value: "4" } });
+  expect(confirm).toHaveBeenCalledWith("Changing libraries clears the selected filters. Continue?");
+  expect(screen.getByLabelText("Smart playlist library")).toHaveProperty("value", "3");
+  expect(screen.getByLabelText("Album decade")).toHaveProperty("value", "1990");
   fireEvent.change(screen.getByLabelText("Smart playlist library"), { target: { value: "4" } });
   await screen.findByRole("option", { name: "2000s" });
   expect(screen.getByLabelText("Album decade")).toHaveProperty("value", "");

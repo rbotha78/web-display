@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ApiKey } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -16,6 +17,7 @@ export function ManagerKeysCard({ notify, fail }: Props) {
   const api = useDeviceApi();
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
   const [busy, setBusy] = useState(false);
+  useSettingsDraft("Manager access", false, busy);
 
   const refresh = useCallback(async () => {
     try {

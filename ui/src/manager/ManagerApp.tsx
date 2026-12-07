@@ -131,7 +131,13 @@ export function ManagerApp() {
       {syncGroups && !configuring && <MusicSyncGroups devices={devices ?? []} refresh={refresh}
         close={() => setSyncGroups(false)} notify={notify} />}
       {configuring ? <DeviceSettings key={configuring.id} device={configuring} notify={notify}
-        close={closeSettings} /> : <div className="grid">
+        close={closeSettings} /> : <>
+        <div className="manager-overview">
+          <div><h2>Your displays</h2><p className="muted">Monitor and control your enrolled displays.</p></div>
+          {devices && <p className="manager-count">{devices.filter((device) => device.online).length} online
+            <span className="muted"> / {devices.length} total</span></p>}
+        </div>
+        <div className="grid">
         {adding && (
           <AddDevice
             notify={notify}
@@ -174,7 +180,7 @@ export function ManagerApp() {
         {sortedDevices.length === 0 && !adding && (
           <p className="muted">No devices yet. Choose Add device to find or add one.</p>
         )}
-      </div>}
+      </div></>}
       {!configuring && leaders.length > 0 && <GroupPlayer leaders={leaders} notify={notify} />}
       {managerVersion && <footer className="muted">Web Display Manager {managerVersion}</footer>}
       <Toast notice={notice} />

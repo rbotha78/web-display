@@ -75,10 +75,13 @@ cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
 
 Open the display's HTTPS address to access:
 
-- **Global settings** — display defaults, sleep schedule, provider credentials,
-  networking, updates and access keys
-- **Carousel** — configure ordered scenes (web, dashboard, video, train,
-  weather, now-playing music)
+- **Overview** — device and network status
+- **Display & carousel** — display defaults, ordered scenes (web, dashboard,
+  video, train, weather and now-playing music), and sleep schedule
+- **Audio & music** — Bluetooth speaker and background music
+- **Integrations** — Plex, National Rail and OpenWeather credentials
+- **Network** — hostname and Wi-Fi
+- **Maintenance** — updates and access keys
 - **Global display audio** — master volume for carousel video and background
   music, plus optional slow-window, gain-limited loudness normalization for music. The display and
   both managers expose release-to-save volume controls in 5% steps.
@@ -87,6 +90,12 @@ Open the display's HTTPS address to access:
   never-heard tracks), plus artist/album mixes; manual skips give unrated Plex tracks one star
   without overwriting existing ratings
 - **Remote view** — live reconstruction of the current scene
+
+The device admin and both managers group settings into the same categories and
+follow the system light or dark theme. Each section saves separately. When
+switching categories or leaving with unsaved edits, stay to save them or
+explicitly discard them; edits are not saved automatically. Browser reload or
+closing a tab can only be guarded by the browser's own leave warning.
 
 ### PC Manager
 

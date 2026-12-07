@@ -99,7 +99,7 @@ data class NetworkInfo(
     val savedSsid: String = "",
 )
 data class WifiNetwork(val ssid: String, val signal: Int, val secured: Boolean)
-/** [password] is write-only and is cleared after every connect attempt. */
+/** [password] is write-only and remains in memory until a successful connection or discard. */
 data class WifiDraft(val country: String, val ssid: String = "", val password: String = "") {
     override fun toString() = "WifiDraft(country=$country, ssid=$ssid, password=${redact(password)})"
 }

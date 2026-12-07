@@ -56,7 +56,7 @@ test("offers to trust a changed certificate", async () => {
     { id: "aabbccddeeff", name: "Lobby", host: "10.0.0.5", port: 8443, online: false, certificate_changed: true, error: "changed" },
   ]);
   render(<ManagerApp />);
-  await expandDeviceCard("Lobby");
+  expect(await screen.findByText(/The certificate changed/)).toBeTruthy();
   fireEvent.click(await screen.findByText("Trust again"));
   await waitFor(() => expect(screen.getByText("Add a device")).toBeTruthy());
 });

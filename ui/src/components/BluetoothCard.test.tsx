@@ -55,3 +55,25 @@ test("explains missing adapters and base images", async () => {
   expect(await screen.findByText(/needs a USB Bluetooth adapter/)).toBeTruthy();
   expect(screen.queryByText("Find speakers")).toBeNull();
 });
+
+test("refresh preserves an edited delay while updating an untouched delay", async () => {
+  let status = { ...base, address: "AA:BB:CC:DD:EE:01", name: "Speaker", delay_ms: 10 };
+  const fetch = vi.fn(async () => respond(status));
+  vi.stubGlobal("fetch", fetch);
+  const notify = vi.fn();
+  const fail = vi.fn();
+  const { rerender } = render(<BluetoothCard notify={notify} fail={fail} />);
+  const input = await screen.findByLabelText("Extra speaker delay (ms)") as HTMLInputElement;
+  expect(input.value).toBe("10");
+  status = { ...status, delay_ms: 20 };
+  rerender(<BluetoothCard notify={notify} fail={fail} active={false} />);
+  rerender(<BluetoothCard notify={notify} fail={fail} active />);
+  await waitFor(() => expect(input.value).toBe("20"));
+  fireEvent.change(input, { target: { value: "75" } });
+  status = { ...status, delay_ms: 30 };
+  rerender(<BluetoothCard notify={notify} fail={fail} active={false} />);
+  rerender(<BluetoothCard notify={notify} fail={fail} active />);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect((screen.getByText("Save delay") as HTMLButtonElement).disabled).toBe(false));
+  expect(input.value).toBe("75");
+});

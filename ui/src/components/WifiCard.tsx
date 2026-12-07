@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Network, NetworkStatus } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   network: NetworkStatus | null;
@@ -17,11 +18,19 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [savedCountry, setSavedCountry] = useState("");
+  const [selectedNetwork, setSelectedNetwork] = useState(false);
+  const countryLoaded = useRef(false);
   const wifi = network?.wifi;
+  useSettingsDraft("Wi-Fi", (countryLoaded.current && country !== savedCountry) || !!password || selectedNetwork, busy);
 
   useEffect(() => {
-    if (wifi?.country && wifi.country !== "00") setCountry((current) => current || wifi.country!);
-  }, [wifi?.country]);
+    if (!wifi || countryLoaded.current) return;
+    const initial = wifi.country && wifi.country !== "00" ? wifi.country : "";
+    countryLoaded.current = true;
+    setCountry(initial);
+    setSavedCountry(initial);
+  }, [wifi]);
 
   const run = async (work: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -41,7 +50,7 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
     try {
       const result = await api.scan();
       setNetworks(result.networks);
-      setSsid(result.networks[0]?.ssid ?? "");
+      if (!selectedNetwork && !password) setSsid(result.networks[0]?.ssid ?? "");
       notify(`${result.networks.length} networks found.`, "info");
     } catch (error) {
       fail(error);
@@ -55,6 +64,7 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
     void run(async () => {
       await api.connect(ssid, password);
       setPassword("");
+      setSelectedNetwork(false);
     }, "Connected.");
   };
 
@@ -74,6 +84,7 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
           Country code
           <input
             value={country}
+            disabled={busy}
             onChange={(event) => setCountry(event.target.value.toUpperCase())}
             maxLength={2}
             placeholder="GB"
@@ -82,7 +93,7 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
         <button
           type="button"
           disabled={busy || country.length !== 2}
-          onClick={() => void run(() => api.setCountry(country), "Country set.")}
+          onClick={() => void run(async () => { await api.setCountry(country); setSavedCountry(country); }, "Country set.")}
         >
           Set country
         </button>
@@ -102,7 +113,7 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
         </div>
         <label>
           Network
-          <select value={ssid} onChange={(event) => setSsid(event.target.value)}>
+          <select value={ssid} disabled={busy} onChange={(event) => { setSsid(event.target.value); setSelectedNetwork(true); }}>
             {networks.length === 0 && <option value="">Scan to list networks</option>}
             {networks.map((entry) => (
               <option key={entry.ssid} value={entry.ssid}>
@@ -116,6 +127,7 @@ export function WifiCard({ network, notify, fail, refresh }: Props) {
           <input
             type="password"
             value={password}
+            disabled={busy}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete="off"
           />

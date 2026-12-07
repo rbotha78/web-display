@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { sleepDays, type SleepConfig, type SleepSchedule, type SleepWindow } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 export function SleepCard({ notify, fail }: {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -10,11 +11,13 @@ export function SleepCard({ notify, fail }: {
   const api = useDeviceApi();
   const [status, setStatus] = useState<SleepConfig | null>(null);
   const [draft, setDraft] = useState<SleepSchedule | null>(null);
+  const [saved, setSaved] = useState("");
   const [minutes, setMinutes] = useState(30);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const revision = useRef(0);
   const mutating = useRef(false);
+  useSettingsDraft("Sleep schedule", draft !== null && JSON.stringify(draft) !== saved, busy);
 
   useEffect(() => {
     let active = true;
@@ -29,6 +32,7 @@ export function SleepCard({ notify, fail }: {
         setStale(false);
         if (!loaded) {
           setDraft({ days: value.days });
+          setSaved(JSON.stringify({ days: value.days }));
           loaded = true;
         }
       } catch (error) {
@@ -46,12 +50,17 @@ export function SleepCard({ notify, fail }: {
     setDraft((value) => value && { days: { ...value.days, [day]: { ...value.days[day], ...changes } } });
   }
 
-  async function mutate(request: () => Promise<SleepConfig>, message: string) {
+  async function mutate(request: () => Promise<SleepConfig>, message: string, saveSchedule = false) {
     revision.current++;
     mutating.current = true;
     setBusy(true);
     try {
-      setStatus(await request());
+      const value = await request();
+      setStatus(value);
+      if (saveSchedule) {
+        setDraft({ days: value.days });
+        setSaved(JSON.stringify({ days: value.days }));
+      }
       setStale(false);
       notify(message, "success");
     } catch (error) {
@@ -66,7 +75,7 @@ export function SleepCard({ notify, fail }: {
 
   function save(event: FormEvent) {
     event.preventDefault();
-    if (draft) void mutate(() => api.saveSleep(draft), "Sleep schedule saved on this device.");
+    if (draft) void mutate(() => api.saveSleep(draft), "Sleep schedule saved on this device.", true);
   }
 
   return <section className="card wide">

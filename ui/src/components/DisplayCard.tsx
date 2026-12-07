@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -20,6 +21,9 @@ export function DisplayCard({ notify, fail }: Props) {
   const [outputsLoaded, setOutputsLoaded] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  const draft = JSON.stringify([url, autoAp, apCheck, safeArea, audioOutput, audioVolume, audioNormalize]);
+  useSettingsDraft("Display", loaded && draft !== saved, busy);
 
   useEffect(() => {
     api
@@ -32,6 +36,9 @@ export function DisplayCard({ notify, fail }: Props) {
         setAudioOutput(config.audio_output ?? "alsa/hdmi:CARD=vc4hdmi,DEV=0");
         setAudioVolume(config.audio_volume ?? 30);
         setAudioNormalize(config.audio_normalize ?? true);
+        setSaved(JSON.stringify([config.url, config.auto_ap, config.ap_check ?? "gateway",
+          config.safe_area_percent ?? 5, config.audio_output ?? "alsa/hdmi:CARD=vc4hdmi,DEV=0",
+          config.audio_volume ?? 30, config.audio_normalize ?? true]));
         setLoaded(true);
       })
       .catch(fail);
@@ -54,6 +61,9 @@ export function DisplayCard({ notify, fail }: Props) {
       setAudioOutput(config.audio_output ?? "alsa/hdmi:CARD=vc4hdmi,DEV=0");
       setAudioVolume(config.audio_volume ?? 30);
       setAudioNormalize(config.audio_normalize ?? true);
+      setSaved(JSON.stringify([config.url, config.auto_ap, config.ap_check ?? "gateway",
+        config.safe_area_percent ?? 5, config.audio_output ?? "alsa/hdmi:CARD=vc4hdmi,DEV=0",
+        config.audio_volume ?? 30, config.audio_normalize ?? true]));
       notify("Settings saved. The display will update shortly.", "success");
     } catch (error) {
       fail(error);
@@ -64,11 +74,14 @@ export function DisplayCard({ notify, fail }: Props) {
 
   const reboot = async () => {
     if (!window.confirm("Reboot this display?")) return;
+    setBusy(true);
     try {
       await api.reboot();
       notify("Reboot requested.", "success");
     } catch (error) {
       fail(error);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -78,7 +91,7 @@ export function DisplayCard({ notify, fail }: Props) {
       <label>
         Audio output
         <select value={audioOutput} onChange={(event) => setAudioOutput(event.target.value)}
-          disabled={!loaded || !outputsLoaded}>
+          disabled={busy || !loaded || !outputsLoaded}>
           {!outputs.some((output) => output.id === audioOutput) &&
             <option value={audioOutput}>{audioOutput} (unavailable)</option>}
           {outputs.map((output) => <option key={output.id} value={output.id}>{output.label}</option>)}
@@ -92,14 +105,14 @@ export function DisplayCard({ notify, fail }: Props) {
         Display volume
         <input aria-label="Display volume" type="range" min="0" max="100" step="5"
           value={audioVolume} onChange={(event) => setAudioVolume(event.target.valueAsNumber)}
-          disabled={!loaded} />
+          disabled={busy || !loaded} />
         <span>{audioVolume}%</span>
       </label>
       <p className="hint">Applies to carousel video and background music. This also controls the
         volume sliders in the player controls.</p>
       <label className="check">
         <input type="checkbox" checked={audioNormalize}
-          onChange={(event) => setAudioNormalize(event.target.checked)} disabled={!loaded} />
+          onChange={(event) => setAudioNormalize(event.target.checked)} disabled={busy || !loaded} />
         <span>Normalize background music loudness</span>
       </label>
       <p className="hint">Smooths differences between quiet and loud music without applying
@@ -111,14 +124,14 @@ export function DisplayCard({ notify, fail }: Props) {
           value={url}
           onChange={(event) => setUrl(event.target.value)}
           placeholder="https://example.com"
-          disabled={!loaded}
+          disabled={busy || !loaded}
         />
       </label>
       <label>
         Overscan safe area (% each edge)
         <input type="number" min="0" max="10" step="1" required
           value={safeArea} onChange={(event) => setSafeArea(event.target.valueAsNumber)}
-          disabled={!loaded} />
+          disabled={busy || !loaded} />
       </label>
       <p className="hint">Default 5%. Applies to local train, weather, dashboard and recovery screens
         and the countdown, not web pages or video.</p>
@@ -127,7 +140,7 @@ export function DisplayCard({ notify, fail }: Props) {
           type="checkbox"
           checked={autoAp}
           onChange={(event) => setAutoAp(event.target.checked)}
-          disabled={!loaded}
+          disabled={busy || !loaded}
         />
         <span>
           Start the setup access point automatically after about two minutes offline
@@ -135,7 +148,7 @@ export function DisplayCard({ notify, fail }: Props) {
       </label>
       <label>
         Offline means
-        <select value={apCheck} disabled={!loaded}
+        <select value={apCheck} disabled={busy || !loaded}
           onChange={(event) => setApCheck(event.target.value as "gateway" | "internet")}>
           <option value="gateway">Default gateway unreachable (local network)</option>
           <option value="internet">Internet unreachable</option>
@@ -145,7 +158,7 @@ export function DisplayCard({ notify, fail }: Props) {
         <button className="primary" disabled={!loaded || busy}>
           Save settings
         </button>
-        <button type="button" className="danger" onClick={reboot}>
+        <button type="button" className="danger" disabled={busy} onClick={reboot}>
           Reboot device
         </button>
       </div>

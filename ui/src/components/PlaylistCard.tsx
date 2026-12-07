@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { PlaybackStatus, PlexBrowseItem, Playlist, Scene } from "../api";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   notify: (text: string, kind?: Notice["kind"]) => void;
@@ -13,6 +14,8 @@ export function PlaylistCard({ notify, fail, active = true }: Props) {
   const api = useDeviceApi();
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  useSettingsDraft("Carousel", playlist !== null && JSON.stringify(playlist) !== saved, busy);
   const [kind, setKind] = useState<Scene["kind"]>("web");
   const [status, setStatus] = useState<PlaybackStatus | null>(null);
   const [checking, setChecking] = useState(false);
@@ -35,7 +38,10 @@ export function PlaylistCard({ notify, fail, active = true }: Props) {
   }
 
   useEffect(() => {
-    api.playlist().then(setPlaylist).catch(fail);
+    api.playlist().then((value) => {
+      setPlaylist(value);
+      setSaved(JSON.stringify(value));
+    }).catch(fail);
   }, [fail]);
 
   useEffect(() => {
@@ -130,7 +136,9 @@ export function PlaylistCard({ notify, fail, active = true }: Props) {
     if (!playlist) return;
     setBusy(true);
     try {
-      setPlaylist(await api.savePlaylist(playlist));
+      const value = await api.savePlaylist(playlist);
+      setPlaylist(value);
+      setSaved(JSON.stringify(value));
       notify("Playlist saved and applied. Playback restarts at the first enabled scene.", "success");
     } catch (error) {
       fail(error);

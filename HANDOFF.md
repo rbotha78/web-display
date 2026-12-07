@@ -1,6 +1,6 @@
 # Copilot Session Handoff
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 ## Start Here
 
@@ -50,6 +50,40 @@ the full 497-test Python suite.
   notification/Live Update transport actions
 - **Bluetooth speakers** — pair/connect, live output switching, wired fallback
 - **Weekly sleep** — per-day schedule with temporary wake override
+
+## Current Iteration: Management UI Modernization (Implemented)
+
+- The device admin, PC manager configuration and Android manager now group
+  settings into Overview, Display & carousel, Audio & music, Integrations,
+  Network and Maintenance. Web navigation is responsive; Android follows the
+  system light/dark theme. Manager home shows an online count and surfaces
+  certificate, key and firmware problems on collapsed device cards.
+- Category changes and configuration exit guard unsaved drafts. Sections save
+  individually; stay retains edits, and discard is explicit. Web drafts
+  include Wi-Fi, Bluetooth, playlist builders and selected update files;
+  Android retains Wi-Fi credentials on failed connection and keeps smart
+  playlist edits in the settings session. In-flight saves preserve later
+  Android edits and disable web fields while saving.
+- On 2026-12-07, `cd ui && npm run typecheck && npm test && npm run build`
+  passed using Node 22.22.1 (16 test files, 126 tests; React act warnings were
+  emitted). Both web bundles were rebuilt. The full Python suite passed (499
+  tests), as did `compileall` and shell syntax checks. `cd android && ANDROID_HOME=/home/flash/Android/Sdk
+  ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug` passed. The
+  debug APK SHA-256 is
+  `88cbaf41a1ad162fd01557c0ccab9f51e50fb4d563f17fb14d97aff5f0096fb9`.
+- Deployed the device package with `tools/push-to-device.sh --restart-kiosk`
+  to the confirmed development Pi 2, Pi 3 and Zero 2 W using pinned SSH.
+  All four core services were active, `/health` reported OK and version
+  `0.5.32`, and the deployed device HTML, JavaScript and CSS hashes matched
+  the local build. Development pushes cleared installed signed-update state.
+  The PC manager bundle is built locally; the Android APK was not installed.
+  No release or published update was created.
+- Responsive visual, keyboard, large-text and Android touch/theme acceptance,
+  as well as physical scene and remote-preview checks, remain open. No Android
+  device was attached for this iteration.
+- Earlier Pi 3 music investigation restored reported playback by restarting
+  the kiosk. Actual audible playback and the underlying stalled-relay cause
+  remain unverified; no music settings were changed.
 
 ## Current Iteration: Repository Review Fixes (Implemented and Deployed)
 

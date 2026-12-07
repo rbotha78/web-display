@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useDeviceApi } from "../DeviceApiContext";
 import type { Notice } from "./Toast";
+import { useSettingsDraft } from "./SettingsDrafts";
 
 interface Props {
   current: string | null;
@@ -12,9 +13,14 @@ export function HostnameCard({ current, notify, fail }: Props) {
   const api = useDeviceApi();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  useSettingsDraft("Hostname", !!current && name !== saved, busy);
 
   useEffect(() => {
-    if (current) setName(current);
+    if (current) {
+      setName((value) => value === saved ? current : value);
+      setSaved(current);
+    }
   }, [current]);
 
   const save = async (event: FormEvent) => {
@@ -26,6 +32,8 @@ export function HostnameCard({ current, notify, fail }: Props) {
     setBusy(true);
     try {
       const result = await api.setHostname(wanted);
+      setName(result.hostname);
+      setSaved(result.hostname);
       notify(
         result.changed
           ? `Renaming to ${result.hostname}. Reconnect at https://${result.hostname}.local:8443 in about a minute and accept the new certificate.`
@@ -49,7 +57,7 @@ export function HostnameCard({ current, notify, fail }: Props) {
           onChange={(event) => setName(event.target.value)}
           pattern="[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?"
           maxLength={63}
-          disabled={!current}
+          disabled={!current || busy}
         />
       </label>
       <p className="hint">
