@@ -21,6 +21,8 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     val statuses: StateFlow<List<DeviceStatus>> = _statuses
     private val _hasDevices = MutableStateFlow(false)
     val hasDevices: StateFlow<Boolean> = _hasDevices
+    private val _musicNotificationEnabled = MutableStateFlow(MusicNotificationRules.isEnabled(application))
+    val musicNotificationEnabled: StateFlow<Boolean> = _musicNotificationEnabled
     private val _found = MutableStateFlow<List<FoundDevice>>(emptyList())
     private var latestDiscovered = emptyList<FoundDevice>()
     private var discoveryGeneration = 0
@@ -46,6 +48,17 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     fun homeVisible(visible: Boolean) = playerSession.visible(visible)
     fun resumePlayers() = playerSession.resume()
     fun playerCommand(id: String, command: PlayerCommand) = playerSession.command(id, command)
+
+    fun setMusicNotificationEnabled(enabled: Boolean) {
+        val context = getApplication<Application>()
+        MusicNotificationRules.setEnabled(context, enabled)
+        _musicNotificationEnabled.value = enabled
+        if (enabled) {
+            if (_hasDevices.value) MusicNotificationService.start(context)
+        } else {
+            MusicNotificationService.stop(context)
+        }
+    }
 
     val settingsEditor = SettingsSession(viewModelScope, object : SettingsBackend {
         override suspend fun identity(id: String) = manager.settingsIdentity(id)

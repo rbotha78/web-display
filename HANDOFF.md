@@ -135,16 +135,27 @@ development displays. Physical Android/UI interaction acceptance remains open.
   and `music_player.py` (`9f5f028ef75a23d8b6f556f83df214d622395219798a8bfdf84544b641f9e2ed`)
   SHA-256 hashes match the repository.
 
-## Current Iteration: Android Persistent Music Notification (Implemented)
+## Current Iteration: Android Battery Optimization & Persistent Music Notification (Implemented)
 
 **Status:** Implemented and locally validated. No physical Android interaction
 or battery/endurance acceptance has been performed.
 
 **Changes made:**
 - Added `MusicNotificationService`, a permission-gated Android foreground service
-  that polls enrolled, certificate-pinned displays every five seconds through
-  the existing device transport and shows the selected player's title, artist,
-  state and display name.
+  that polls enrolled, certificate-pinned displays through the existing device
+  transport and shows the selected player's title, artist, state and display name.
+- Made the persistent music notification optional from the app's **More** menu
+  (`Enable/Disable music notification`), stopping the service when disabled.
+- Replaced fixed 5 s background polling with adaptive polling: 10 s while active
+  with the screen on, 30 s active with the screen off, 45 s idle with the screen
+  on, 120 s idle with the screen off, exponential backoff (30 s–5 min) when
+  displays are unreachable, and paused when not on Wi-Fi/Ethernet (waking on
+  screen-on or LAN reconnection). Notification updates are deduplicated so
+  unchanged content is not re-posted, and notification commands refresh the
+  target display immediately.
+- Cached pinned `SSLSocketFactory` instances per fingerprint in `PinnedHttp` to
+  avoid rebuilding `SSLContext` on every poll, and relaxed home-screen
+  `PlayerSession` polling from 2 s to 4 s.
 - The notification prefers an active player, otherwise retains the remembered
   display when possible. It offers Play/Pause, Skip (Plex only), Like (for an
   unliked Plex track with a valid rating key) and Stop. Like is ordered before
@@ -156,15 +167,15 @@ or battery/endurance acceptance has been performed.
   versions use `MediaStyle`. The notification has no volume slider; volume
   adjustment remains in the in-app player.
 - Added Android 13+ notification permission handling, foreground/media-playback
-  manifest declarations, startup after enrollment and focused selection/content
-  unit coverage. The service stops when enrollment is empty or notification
-  permission is revoked.
+  manifest declarations, startup after enrollment and focused selection/content/
+  adaptive-polling unit coverage. The service stops when enrollment is empty,
+  disabled in-app, or notification permission is revoked.
 - `README.md` documents the Android background controls.
 
 **Validation:** `cd android && ./gradlew --no-daemon testDebugUnitTest lintDebug
-assembleDebug` passed on 2026-12-04. The debug APK is
+assembleDebug` passed on 2026-12-07. The debug APK is
 `android/app/build/outputs/apk/debug/web-display-manager.apk` (SHA-256
-`f02e5ac1d47c368425353cae66d2309396ed4f6a66b833dce33cb976e334161c`).
+`67574a3d930a7d8bef9b6d1e470d97a824972e90d1100d6a0cf3cdd568ad1f0c`).
 Installation, notification permission and Live Update UX, Android vendor
 background-service behavior, actual action visibility/promotion, and
 long-running/battery acceptance remain open.

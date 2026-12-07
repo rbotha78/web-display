@@ -6,15 +6,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
-import androidx.core.content.ContextCompat
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,14 +29,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MusicNotificationEntry(
     val deviceId: String,
@@ -52,6 +59,14 @@ data class MusicNotificationContent(
 
 object MusicNotificationRules {
     private const val PREFERRED_ID = "music_notification_device"
+    private const val ENABLED = "music_notification_enabled"
+    const val POLL_ACTIVE_MS = 10_000L
+    const val POLL_IDLE_MS = 45_000L
+    const val POLL_SCREEN_OFF_ACTIVE_MS = 30_000L
+    const val POLL_SCREEN_OFF_IDLE_MS = 120_000L
+    const val POLL_ERROR_INITIAL_MS = 30_000L
+    const val POLL_ERROR_MAX_MS = 300_000L
+    const val POLL_OFF_LAN_MS = 300_000L
 
     fun preferredId(context: Context): String? =
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -62,19 +77,50 @@ object MusicNotificationRules {
             .edit().putString(PREFERRED_ID, id).apply()
     }
 
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getBoolean(ENABLED, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putBoolean(ENABLED, enabled).apply()
+    }
+
+    fun isActive(entry: MusicNotificationEntry): Boolean {
+        if (entry.error != null) return false
+        val music = entry.music ?: return false
+        return music.enabled && (
+            music.status.pausedByUser ||
+                music.status.title.isNotBlank() ||
+                music.status.state.lowercase() in setOf("playing", "paused", "loading")
+            )
+    }
+
+    fun nextPollDelayMs(
+        entries: List<MusicNotificationEntry>,
+        consecutiveFailures: Int,
+        screenInteractive: Boolean,
+        onLocalNetwork: Boolean,
+    ): Long {
+        if (!onLocalNetwork) return POLL_OFF_LAN_MS
+        val hasUsable = entries.any { it.error == null && it.music != null }
+        if (!hasUsable && consecutiveFailures > 0) {
+            val shift = (consecutiveFailures - 1).coerceAtMost(4)
+            return (POLL_ERROR_INITIAL_MS shl shift).coerceAtMost(POLL_ERROR_MAX_MS)
+        }
+        val active = entries.any(::isActive)
+        return when {
+            active && screenInteractive -> POLL_ACTIVE_MS
+            active -> POLL_SCREEN_OFF_ACTIVE_MS
+            screenInteractive -> POLL_IDLE_MS
+            else -> POLL_SCREEN_OFF_IDLE_MS
+        }
+    }
+
     fun select(entries: List<MusicNotificationEntry>, preferredId: String?): MusicNotificationEntry? {
         val sorted = entries.sortedBy { it.deviceName.lowercase() }
-        fun active(entry: MusicNotificationEntry): Boolean {
-            if (entry.error != null) return false
-            val music = entry.music ?: return false
-            return music.enabled && (
-                music.status.pausedByUser ||
-                    music.status.title.isNotBlank() ||
-                    music.status.state.lowercase() in setOf("playing", "paused", "loading")
-                )
-        }
-        return sorted.firstOrNull { it.deviceId == preferredId && active(it) }
-            ?: sorted.firstOrNull(::active)
+        return sorted.firstOrNull { it.deviceId == preferredId && isActive(it) }
+            ?: sorted.firstOrNull(::isActive)
             ?: sorted.firstOrNull {
                 it.deviceId == preferredId && it.error == null && it.music != null
             }
@@ -83,7 +129,14 @@ object MusicNotificationRules {
             ?: sorted.firstOrNull()
     }
 
-    fun content(entry: MusicNotificationEntry?): MusicNotificationContent {
+    fun content(entry: MusicNotificationEntry?, onLocalNetwork: Boolean = true): MusicNotificationContent {
+        if (!onLocalNetwork) {
+            return MusicNotificationContent(
+                "Web Display music",
+                "Paused until connected to Wi-Fi",
+                entry?.deviceName ?: "Web Display",
+            )
+        }
         if (entry == null) {
             return MusicNotificationContent("Web Display music", "Checking enrolled displays…", "Web Display")
         }
@@ -144,12 +197,15 @@ class MusicNotificationService : Service() {
         private const val ACTION_SKIP = "io.github.rbotha78.webdisplay.manager.MUSIC_SKIP"
         private const val ACTION_STOP = "io.github.rbotha78.webdisplay.manager.MUSIC_STOP"
         private const val ACTION_LIKE = "io.github.rbotha78.webdisplay.manager.MUSIC_LIKE"
-        private const val POLL_MS = 5_000L
 
         fun start(context: Context) {
-            if (!notificationsEnabled(context)) return
+            if (!MusicNotificationRules.isEnabled(context) || !notificationsEnabled(context)) return
             val intent = Intent(context, MusicNotificationService::class.java)
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, MusicNotificationService::class.java))
         }
 
         fun notificationsEnabled(context: Context): Boolean {
@@ -164,40 +220,81 @@ class MusicNotificationService : Service() {
         }
     }
 
+    private data class PostedNotification(
+        val deviceId: String?,
+        val content: MusicNotificationContent,
+        val promotedAllowed: Boolean,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val operationLock = Mutex()
     private val requests = PinnedHttp.RequestScope("Music notification closed", background = true)
+    private val wakePoll = Channel<Unit>(Channel.CONFLATED)
     private lateinit var manager: DeviceManager
     private var pollJob: Job? = null
     private var commandJob: Job? = null
     private var entries = emptyList<MusicNotificationEntry>()
     private var selectedId: String? = null
+    private var consecutiveFailures = 0
+    private var foregroundStarted = false
+    private var lastPosted: PostedNotification? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var screenReceiverRegistered = false
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON) wakePoll.trySend(Unit)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         manager = DeviceManager(SecureDeviceStore(applicationContext))
         selectedId = MusicNotificationRules.preferredId(this)
         createChannel()
+        registerListeners()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!notificationsEnabled(this)) {
+        if (!MusicNotificationRules.isEnabled(this) || !notificationsEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        showNotification()
+        showNotification(forceForeground = !foregroundStarted)
         if (intent?.action in setOf(ACTION_PLAY_PAUSE, ACTION_SKIP, ACTION_STOP, ACTION_LIKE)) {
             command(intent)
+        } else {
+            wakePoll.trySend(Unit)
         }
         if (pollJob?.isActive != true) {
             pollJob = scope.launch {
                 while (isActive) {
-                    refresh()
-                    if (!notificationsEnabled(this@MusicNotificationService)) {
+                    if (!MusicNotificationRules.isEnabled(this@MusicNotificationService) ||
+                        !notificationsEnabled(this@MusicNotificationService)
+                    ) {
                         stopSelf()
                         break
                     }
-                    delay(POLL_MS)
+                    val onLan = isOnLocalNetwork()
+                    if (onLan) {
+                        refresh()
+                    } else {
+                        consecutiveFailures = 0
+                        showNotification(onLocalNetwork = false)
+                    }
+                    if (!MusicNotificationRules.isEnabled(this@MusicNotificationService) ||
+                        !notificationsEnabled(this@MusicNotificationService)
+                    ) {
+                        stopSelf()
+                        break
+                    }
+                    val delayMs = MusicNotificationRules.nextPollDelayMs(
+                        entries = entries,
+                        consecutiveFailures = consecutiveFailures,
+                        screenInteractive = isScreenInteractive(),
+                        onLocalNetwork = onLan,
+                    )
+                    withTimeoutOrNull(delayMs) { wakePoll.receive() }
                 }
             }
         }
@@ -205,14 +302,67 @@ class MusicNotificationService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterListeners()
         pollJob?.cancel()
         commandJob?.cancel()
         requests.cancel()
+        wakePoll.close()
         scope.cancel()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun registerListeners() {
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        screenReceiverRegistered = true
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                wakePoll.trySend(Unit)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                ) {
+                    wakePoll.trySend(Unit)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                wakePoll.trySend(Unit)
+            }
+        }
+        runCatching {
+            cm.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        }
+    }
+
+    private fun unregisterListeners() {
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenReceiver) }
+            screenReceiverRegistered = false
+        }
+        networkCallback?.let { callback ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
+            networkCallback = null
+        }
+    }
+
+    private fun isOnLocalNetwork(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    private fun isScreenInteractive(): Boolean {
+        val pm = getSystemService(PowerManager::class.java) ?: return true
+        return pm.isInteractive
+    }
 
     private fun command(intent: Intent?) {
         val id = intent?.getStringExtra(EXTRA_DEVICE_ID) ?: selectedId ?: return
@@ -239,6 +389,11 @@ class MusicNotificationService : Service() {
             operationLock.withLock {
                 try {
                     manager.playerControl(id, command, requests)
+                    val refreshed = manager.musicStatus(id, requests)
+                    entries = entries.map {
+                        if (it.deviceId == id) it.copy(music = refreshed, error = null) else it
+                    }
+                    consecutiveFailures = 0
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -246,7 +401,6 @@ class MusicNotificationService : Service() {
                     entries = entries.map {
                         if (it.deviceId == id) it.copy(error = message) else it
                     }
-                    showNotification()
                 }
                 refreshSelected()
             }
@@ -272,6 +426,11 @@ class MusicNotificationService : Service() {
                 devices.map { device -> async {
                     musicEntry(gate, device, previous[device.id])
                 } }.awaitAll()
+            }
+            consecutiveFailures = if (entries.any { it.error == null && it.music != null }) {
+                0
+            } else {
+                consecutiveFailures + 1
             }
             refreshSelected()
         }
@@ -304,22 +463,35 @@ class MusicNotificationService : Service() {
         val selected = MusicNotificationRules.select(entries, selectedId) ?: return
         selectedId = selected.deviceId
         MusicNotificationRules.rememberPreferred(this, selected.deviceId)
-        showNotification()
+        showNotification(onLocalNetwork = true)
     }
 
-    private fun showNotification() {
+    private fun showNotification(onLocalNetwork: Boolean = isOnLocalNetwork(), forceForeground: Boolean = false) {
         val selected = MusicNotificationRules.select(entries, selectedId)
-        val content = MusicNotificationRules.content(selected)
-        val notification = notification(selected?.deviceId, content)
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        val content = MusicNotificationRules.content(selected, onLocalNetwork = onLocalNetwork)
+        val promotedAllowed = Build.VERSION.SDK_INT >= 36 &&
+            getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
+        val state = PostedNotification(selected?.deviceId, content, promotedAllowed)
+        if (!forceForeground && foregroundStarted && state == lastPosted) return
+        val notification = notification(selected?.deviceId, content, promotedAllowed)
+        if (!foregroundStarted || forceForeground) {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            foregroundStarted = true
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         }
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+        lastPosted = state
     }
 
-    private fun notification(deviceId: String?, content: MusicNotificationContent): Notification {
+    private fun notification(
+        deviceId: String?,
+        content: MusicNotificationContent,
+        promotedAllowed: Boolean,
+    ): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -336,8 +508,7 @@ class MusicNotificationService : Service() {
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (Build.VERSION.SDK_INT >= 36) {
-            val promoted = content.requestPromoted &&
-                getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
+            val promoted = content.requestPromoted && promotedAllowed
             if (promoted) builder.setShortCriticalText(content.primaryAction?.let {
                 if (it == "pause") "Playing" else "Paused"
             } ?: "Music")

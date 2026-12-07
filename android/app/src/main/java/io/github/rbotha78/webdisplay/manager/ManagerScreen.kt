@@ -69,6 +69,7 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
     val remoteView by viewModel.remoteView.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val players by viewModel.players.collectAsState()
+    val musicNotificationEnabled by viewModel.musicNotificationEnabled.collectAsState()
     var addDevice by remember { mutableStateOf<AddRequest?>(null) }
     var confirmUpdateAll by remember { mutableStateOf(false) }
     var updateResults by remember { mutableStateOf<List<UpdateOutcome>?>(null) }
@@ -145,6 +146,18 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
                             DropdownMenuItem(
                                 text = { Text("Music sync groups") },
                                 onClick = { managerMore = false; musicSyncOpen = true; viewModel.refresh() },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (musicNotificationEnabled) "Disable music notification"
+                                        else "Enable music notification",
+                                    )
+                                },
+                                onClick = {
+                                    managerMore = false
+                                    viewModel.setMusicNotificationEnabled(!musicNotificationEnabled)
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("Update all devices") },

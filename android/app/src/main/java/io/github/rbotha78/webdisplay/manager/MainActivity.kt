@@ -37,7 +37,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.hasDevices.collect { hasDevices ->
-                    if (hasDevices) requestMusicNotification()
+                    if (hasDevices && viewModel.musicNotificationEnabled.value) requestMusicNotification()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.musicNotificationEnabled.collect { enabled ->
+                    if (enabled && viewModel.hasDevices.value) requestMusicNotification()
                 }
             }
         }

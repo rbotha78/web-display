@@ -50,6 +50,12 @@ object PinnedHttp {
     private const val MAX_RESPONSE = 1_048_576
     private val activeConnections = ConcurrentHashMap.newKeySet<HttpsURLConnection>()
     private val connectionLock = Any()
+    private val pinnedSocketFactories = ConcurrentHashMap<String, javax.net.ssl.SSLSocketFactory>()
+    private val previewSocketFactory: javax.net.ssl.SSLSocketFactory by lazy {
+        SSLContext.getInstance("TLSv1.2").apply {
+            init(null, arrayOf<TrustManager>(previewTrust), java.security.SecureRandom())
+        }.socketFactory
+    }
     @Volatile private var networkAllowed = false
     @SuppressLint("CustomX509TrustManager")
     private val previewTrust = object : X509TrustManager {
@@ -162,13 +168,20 @@ object PinnedHttp {
             "%02X".format(it.toInt() and 0xff)
         }
 
+    private fun socketFactory(pin: String?): javax.net.ssl.SSLSocketFactory {
+        if (pin == null) return previewSocketFactory
+        val normalized = runCatching { ManagerRules.normalizeFingerprint(pin) }.getOrDefault(pin)
+        return pinnedSocketFactories.computeIfAbsent(normalized) { key ->
+            SSLContext.getInstance("TLSv1.2").apply {
+                init(null, arrayOf<TrustManager>(PinningTrustManager(key)), java.security.SecureRandom())
+            }.socketFactory
+        }
+    }
+
     private fun connection(host: String, port: Int, pin: String?, path: String, timeoutMs: Int): HttpsURLConnection {
-        val context = SSLContext.getInstance("TLSv1.2")
-        val trustManager = if (pin == null) previewTrust else PinningTrustManager(pin)
-        context.init(null, arrayOf<TrustManager>(trustManager), java.security.SecureRandom())
         val urlHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         val connection = URL("https://$urlHost:$port$path").openConnection(Proxy.NO_PROXY) as HttpsURLConnection
-        connection.sslSocketFactory = context.socketFactory
+        connection.sslSocketFactory = socketFactory(pin)
         connection.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
         connection.connectTimeout = timeoutMs
         connection.readTimeout = timeoutMs

@@ -116,6 +116,10 @@ internal class PlayerSession(
     private val backend: PlayerBackend,
     private val admission: WorkAdmission,
 ) {
+    companion object {
+        const val POLL_MS = 4_000L
+    }
+
     private val mutable = MutableStateFlow<Map<String, PlayerState>>(emptyMap())
     val state: StateFlow<Map<String, PlayerState>> = mutable
     private var ids = emptyList<String>()
@@ -159,7 +163,7 @@ internal class PlayerSession(
                             .forEach { it.await() }
                     }
                 }
-                delay(2_000)
+                delay(POLL_MS)
             }
         }
     }

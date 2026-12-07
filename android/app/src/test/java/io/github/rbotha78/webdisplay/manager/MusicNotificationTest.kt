@@ -109,6 +109,59 @@ class MusicNotificationTest {
     }
 
     @Test
+    fun adaptivePollingBacksOffWhenIdleScreenOffUnreachableOrOffLan() {
+        val active = listOf(MusicNotificationEntry("one", "Kitchen", music()))
+        val idle = listOf(MusicNotificationEntry("one", "Kitchen", music(enabled = false, state = "stopped", title = "")))
+        val offline = listOf(MusicNotificationEntry("one", "Kitchen", error = "Timeout"))
+
+        assertEquals(
+            MusicNotificationRules.POLL_ACTIVE_MS,
+            MusicNotificationRules.nextPollDelayMs(active, 0, screenInteractive = true, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_SCREEN_OFF_ACTIVE_MS,
+            MusicNotificationRules.nextPollDelayMs(active, 0, screenInteractive = false, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_IDLE_MS,
+            MusicNotificationRules.nextPollDelayMs(idle, 0, screenInteractive = true, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_SCREEN_OFF_IDLE_MS,
+            MusicNotificationRules.nextPollDelayMs(idle, 0, screenInteractive = false, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_ERROR_INITIAL_MS,
+            MusicNotificationRules.nextPollDelayMs(offline, 1, screenInteractive = true, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_ERROR_INITIAL_MS * 2,
+            MusicNotificationRules.nextPollDelayMs(offline, 2, screenInteractive = true, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_ERROR_MAX_MS,
+            MusicNotificationRules.nextPollDelayMs(offline, 10, screenInteractive = true, onLocalNetwork = true),
+        )
+        assertEquals(
+            MusicNotificationRules.POLL_OFF_LAN_MS,
+            MusicNotificationRules.nextPollDelayMs(active, 0, screenInteractive = true, onLocalNetwork = false),
+        )
+    }
+
+    @Test
+    fun offLanContentPausesControlsAndReportsWifiWait() {
+        val content = MusicNotificationRules.content(
+            MusicNotificationEntry("one", "Kitchen", music()),
+            onLocalNetwork = false,
+        )
+        assertEquals("Paused until connected to Wi-Fi", content.detail)
+        assertNull(content.primaryAction)
+        assertFalse(content.canSkip)
+        assertFalse(content.canStop)
+        assertFalse(content.requestPromoted)
+    }
+
+    @Test
     fun backgroundRequestScopeBypassesForegroundNetworkPause() {
         PinnedHttp.pauseNetwork()
         try {
