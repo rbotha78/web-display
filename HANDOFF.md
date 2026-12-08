@@ -149,10 +149,15 @@ or battery/endurance acceptance has been performed.
 - Replaced fixed 5 s background polling with adaptive polling: 10 s while active
   with the screen on, 30 s active with the screen off, 45 s idle with the screen
   on, 120 s idle with the screen off, exponential backoff (30 s–5 min) when
-  displays are unreachable, and paused when not on Wi-Fi/Ethernet (waking on
-  screen-on or LAN reconnection). Notification updates are deduplicated so
-  unchanged content is not re-posted, and notification commands refresh the
-  target display immediately.
+  displays are unreachable, and paused when not on an eligible network (waking
+  on screen-on or network/link-property changes). Notification updates are
+  deduplicated so unchanged content is not re-posted, and notification commands
+  refresh the target display immediately.
+- Added `NetworkMatcher` and **More → Notification networks** so users can
+  optionally restrict background polling to one or more saved Wi-Fi, Ethernet,
+  or VPN network signatures (derived from `LinkProperties` subnet, gateway, DNS
+  and domain without requiring location permissions). When no networks are
+  saved, any Wi-Fi, Ethernet, or VPN connection is eligible.
 - Cached pinned `SSLSocketFactory` instances per fingerprint in `PinnedHttp` to
   avoid rebuilding `SSLContext` on every poll, and relaxed home-screen
   `PlayerSession` polling from 2 s to 4 s.
@@ -173,9 +178,9 @@ or battery/endurance acceptance has been performed.
 - `README.md` documents the Android background controls.
 
 **Validation:** `cd android && ./gradlew --no-daemon testDebugUnitTest lintDebug
-assembleDebug` passed on 2026-12-07. The debug APK is
+assembleDebug` passed on 2026-12-08. The debug APK is
 `android/app/build/outputs/apk/debug/web-display-manager.apk` (SHA-256
-`67574a3d930a7d8bef9b6d1e470d97a824972e90d1100d6a0cf3cdd568ad1f0c`).
+`292f61585ec208c648f458ba2ac8499bb6053d7f23ef1d012c52ebb855de595b`).
 Installation, notification permission and Live Update UX, Android vendor
 background-service behavior, actual action visibility/promotion, and
 long-running/battery acceptance remain open.

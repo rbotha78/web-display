@@ -119,7 +119,11 @@ permission. The persistent music notification can be toggled from the app's
 **More** menu; when enabled, it follows the preferred active music player over
 the same certificate-pinned manager connection used in the app, using adaptive
 polling (faster while active with the screen on, slower when idle, screen-off
-or unreachable, and paused off Wi-Fi/Ethernet until local connectivity returns).
+or unreachable, and paused off Wi-Fi/Ethernet/VPN until an eligible network
+returns). From **More → Notification networks**, you can optionally save one or
+more allowed network signatures (such as your home Wi-Fi and home VPN) without
+location permissions so background polling pauses automatically on other
+networks.
 
 The notification provides Play/Pause, Skip (Plex sources only), Like (for an
 unliked Plex track) and Stop. On Android 16 and newer it requests Live Update

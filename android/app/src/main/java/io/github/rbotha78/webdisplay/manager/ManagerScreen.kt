@@ -70,16 +70,19 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
     val settings by viewModel.settings.collectAsState()
     val players by viewModel.players.collectAsState()
     val musicNotificationEnabled by viewModel.musicNotificationEnabled.collectAsState()
+    val allowedNetworks by viewModel.allowedNetworks.collectAsState()
+    val currentNetwork by viewModel.currentNetwork.collectAsState()
     var addDevice by remember { mutableStateOf<AddRequest?>(null) }
     var confirmUpdateAll by remember { mutableStateOf(false) }
     var updateResults by remember { mutableStateOf<List<UpdateOutcome>?>(null) }
     var managerMore by remember { mutableStateOf(false) }
     var musicSyncOpen by remember { mutableStateOf(false) }
+    var notificationNetworksOpen by remember { mutableStateOf(false) }
     val musicSyncResults by viewModel.musicSyncResults.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val homeVisible = settings == null && addDevice == null &&
-        !confirmUpdateAll && updateResults == null && !musicSyncOpen && "update-all" !in busy
+        !confirmUpdateAll && updateResults == null && !musicSyncOpen && !notificationNetworksOpen && "update-all" !in busy
     DisposableEffect(homeVisible) {
         viewModel.homeVisible(homeVisible)
         onDispose { viewModel.homeVisible(false) }
@@ -157,6 +160,20 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
                                 onClick = {
                                     managerMore = false
                                     viewModel.setMusicNotificationEnabled(!musicNotificationEnabled)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    val count = allowedNetworks.size
+                                    Text(
+                                        if (count == 0) "Notification networks (any)"
+                                        else "Notification networks ($count saved)",
+                                    )
+                                },
+                                onClick = {
+                                    managerMore = false
+                                    viewModel.refreshCurrentNetwork()
+                                    notificationNetworksOpen = true
                                 },
                             )
                             DropdownMenuItem(
@@ -251,6 +268,68 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
             onConfirm = {
                 confirmUpdateAll = false
                 viewModel.updateAll { updateResults = it }
+            },
+        )
+    }
+    if (notificationNetworksOpen) {
+        AlertDialog(
+            onDismissRequest = { notificationNetworksOpen = false },
+            title = { Text("Music notification networks") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        if (allowedNetworks.isEmpty()) {
+                            "No networks saved. Background music controls poll on any Wi-Fi, Ethernet, or VPN connection."
+                        } else {
+                            "Background music controls only poll on the saved networks below (for example, your home Wi-Fi and home VPN)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val active = currentNetwork
+                    val alreadySaved = active != null && allowedNetworks.any { it.id == active.id }
+                    Text(
+                        if (active != null) "Current network: ${active.label}"
+                        else "Current network: unavailable (not on Wi-Fi, Ethernet, or VPN)",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Button(
+                        onClick = viewModel::addCurrentAllowedNetwork,
+                        enabled = active != null && !alreadySaved,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (alreadySaved) "Current network already saved" else "Add current network")
+                    }
+                    allowedNetworks.forEach { saved ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                saved.label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = { viewModel.removeAllowedNetwork(saved.id) }) {
+                                Text("Remove")
+                            }
+                        }
+                    }
+                    if (allowedNetworks.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = viewModel::clearAllowedNetworks,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Allow any Wi-Fi / VPN")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { notificationNetworksOpen = false }) { Text("Done") }
             },
         )
     }

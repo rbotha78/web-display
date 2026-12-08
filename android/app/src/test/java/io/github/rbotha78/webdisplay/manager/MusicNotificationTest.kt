@@ -150,15 +150,69 @@ class MusicNotificationTest {
 
     @Test
     fun offLanContentPausesControlsAndReportsWifiWait() {
-        val content = MusicNotificationRules.content(
+        val unrestricted = MusicNotificationRules.content(
             MusicNotificationEntry("one", "Kitchen", music()),
             onLocalNetwork = false,
+            restrictedToSavedNetworks = false,
         )
-        assertEquals("Paused until connected to Wi-Fi", content.detail)
-        assertNull(content.primaryAction)
-        assertFalse(content.canSkip)
-        assertFalse(content.canStop)
-        assertFalse(content.requestPromoted)
+        assertEquals("Paused until connected to Wi-Fi or VPN", unrestricted.detail)
+        assertNull(unrestricted.primaryAction)
+        assertFalse(unrestricted.canSkip)
+        assertFalse(unrestricted.canStop)
+        assertFalse(unrestricted.requestPromoted)
+
+        val restricted = MusicNotificationRules.content(
+            MusicNotificationEntry("one", "Kitchen", music()),
+            onLocalNetwork = false,
+            restrictedToSavedNetworks = true,
+        )
+        assertEquals("Paused on this network", restricted.detail)
+        assertNull(restricted.primaryAction)
+    }
+
+    @Test
+    fun networkMatcherSupportsMultipleSavedWifiAndVpnSignatures() {
+        assertEquals(
+            "192.168.50.0/24",
+            NetworkMatcher.ipv4Cidr(byteArrayOf(192.toByte(), 168.toByte(), 50, 42), 24),
+        )
+        assertEquals("vpn", NetworkMatcher.transportOf(hasVpn = true, hasWifi = true, hasEthernet = false))
+        assertEquals("wifi", NetworkMatcher.transportOf(hasVpn = false, hasWifi = true, hasEthernet = false))
+        assertNull(NetworkMatcher.transportOf(hasVpn = false, hasWifi = false, hasEthernet = false))
+
+        val homeWifi = NetworkMatcher.buildSignature(
+            transport = "wifi",
+            ipv4Subnets = listOf("192.168.50.0/24"),
+            gateways = listOf("192.168.50.1"),
+            dnsServers = listOf("192.168.50.1"),
+        )!!
+        val homeVpn = NetworkMatcher.buildSignature(
+            transport = "vpn",
+            ipv4Subnets = listOf("10.8.0.0/24"),
+            gateways = emptyList(),
+            dnsServers = listOf("192.168.50.1"),
+        )!!
+        val coffeeWifi = NetworkMatcher.buildSignature(
+            transport = "wifi",
+            ipv4Subnets = listOf("172.16.0.0/16"),
+            gateways = listOf("172.16.0.1"),
+            dnsServers = listOf("8.8.8.8"),
+        )!!
+
+        // Empty allowlist matches any eligible Wi-Fi/Ethernet/VPN network, never null.
+        assertTrue(NetworkMatcher.matches(homeWifi, emptyList()))
+        assertTrue(NetworkMatcher.matches(homeVpn, emptyList()))
+        assertFalse(NetworkMatcher.matches(null, emptyList()))
+
+        val saved = NetworkMatcher.addAllowed(NetworkMatcher.addAllowed(emptyList(), homeWifi), homeVpn)
+        assertEquals(2, saved.size)
+        assertTrue(NetworkMatcher.matches(homeWifi, saved))
+        assertTrue(NetworkMatcher.matches(homeVpn, saved))
+        assertFalse(NetworkMatcher.matches(coffeeWifi, saved))
+
+        val decoded = NetworkMatcher.decode(NetworkMatcher.encode(saved))
+        assertEquals(saved, decoded)
+        assertEquals(listOf(homeVpn), NetworkMatcher.removeAllowed(decoded, homeWifi.id))
     }
 
     @Test

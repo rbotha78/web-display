@@ -23,6 +23,10 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
     val hasDevices: StateFlow<Boolean> = _hasDevices
     private val _musicNotificationEnabled = MutableStateFlow(MusicNotificationRules.isEnabled(application))
     val musicNotificationEnabled: StateFlow<Boolean> = _musicNotificationEnabled
+    private val _allowedNetworks = MutableStateFlow(NetworkMatcher.loadAllowed(application))
+    val allowedNetworks: StateFlow<List<AllowedNetwork>> = _allowedNetworks
+    private val _currentNetwork = MutableStateFlow(NetworkMatcher.current(application))
+    val currentNetwork: StateFlow<AllowedNetwork?> = _currentNetwork
     private val _found = MutableStateFlow<List<FoundDevice>>(emptyList())
     private var latestDiscovered = emptyList<FoundDevice>()
     private var discoveryGeneration = 0
@@ -58,6 +62,43 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             MusicNotificationService.stop(context)
         }
+    }
+
+    fun refreshCurrentNetwork() {
+        val context = getApplication<Application>()
+        _currentNetwork.value = NetworkMatcher.current(context)
+        _allowedNetworks.value = NetworkMatcher.loadAllowed(context)
+    }
+
+    fun addCurrentAllowedNetwork() {
+        val context = getApplication<Application>()
+        val current = NetworkMatcher.current(context)
+        _currentNetwork.value = current
+        if (current == null) {
+            _notice.value = "Connect to a Wi-Fi, Ethernet, or VPN network first."
+            return
+        }
+        val updated = NetworkMatcher.addAllowed(_allowedNetworks.value, current)
+        NetworkMatcher.saveAllowed(context, updated)
+        _allowedNetworks.value = updated
+        if (_hasDevices.value) MusicNotificationService.refreshNetworks(context)
+        _notice.value = "Added ${current.label} for background music controls."
+    }
+
+    fun removeAllowedNetwork(id: String) {
+        val context = getApplication<Application>()
+        val updated = NetworkMatcher.removeAllowed(_allowedNetworks.value, id)
+        NetworkMatcher.saveAllowed(context, updated)
+        _allowedNetworks.value = updated
+        if (_hasDevices.value) MusicNotificationService.refreshNetworks(context)
+    }
+
+    fun clearAllowedNetworks() {
+        val context = getApplication<Application>()
+        NetworkMatcher.saveAllowed(context, emptyList())
+        _allowedNetworks.value = emptyList()
+        if (_hasDevices.value) MusicNotificationService.refreshNetworks(context)
+        _notice.value = "Background music controls now run on any Wi-Fi, Ethernet, or VPN network."
     }
 
     val settingsEditor = SettingsSession(viewModelScope, object : SettingsBackend {

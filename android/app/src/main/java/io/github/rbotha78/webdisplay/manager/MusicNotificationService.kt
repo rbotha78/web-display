@@ -129,11 +129,19 @@ object MusicNotificationRules {
             ?: sorted.firstOrNull()
     }
 
-    fun content(entry: MusicNotificationEntry?, onLocalNetwork: Boolean = true): MusicNotificationContent {
+    fun content(
+        entry: MusicNotificationEntry?,
+        onLocalNetwork: Boolean = true,
+        restrictedToSavedNetworks: Boolean = false,
+    ): MusicNotificationContent {
         if (!onLocalNetwork) {
             return MusicNotificationContent(
                 "Web Display music",
-                "Paused until connected to Wi-Fi",
+                if (restrictedToSavedNetworks) {
+                    "Paused on this network"
+                } else {
+                    "Paused until connected to Wi-Fi or VPN"
+                },
                 entry?.deviceName ?: "Web Display",
             )
         }
@@ -208,6 +216,11 @@ class MusicNotificationService : Service() {
             context.stopService(Intent(context, MusicNotificationService::class.java))
         }
 
+        fun refreshNetworks(context: Context) {
+            if (!MusicNotificationRules.isEnabled(context) || !notificationsEnabled(context)) return
+            start(context)
+        }
+
         fun notificationsEnabled(context: Context): Boolean {
             val permissionGranted = Build.VERSION.SDK_INT < 33 ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -275,12 +288,12 @@ class MusicNotificationService : Service() {
                         stopSelf()
                         break
                     }
-                    val onLan = isOnLocalNetwork()
+                    val (onLan, restricted) = evaluateNetwork()
                     if (onLan) {
                         refresh()
                     } else {
                         consecutiveFailures = 0
-                        showNotification(onLocalNetwork = false)
+                        showNotification(onLocalNetwork = false, restrictedToSavedNetworks = restricted)
                     }
                     if (!MusicNotificationRules.isEnabled(this@MusicNotificationService) ||
                         !notificationsEnabled(this@MusicNotificationService)
@@ -325,10 +338,15 @@ class MusicNotificationService : Service() {
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                 ) {
                     wakePoll.trySend(Unit)
                 }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                wakePoll.trySend(Unit)
             }
 
             override fun onLost(network: Network) {
@@ -352,11 +370,10 @@ class MusicNotificationService : Service() {
         }
     }
 
-    private fun isOnLocalNetwork(): Boolean {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    private fun evaluateNetwork(): Pair<Boolean, Boolean> {
+        val allowed = NetworkMatcher.loadAllowed(this)
+        val current = NetworkMatcher.current(this)
+        return NetworkMatcher.matches(current, allowed) to allowed.isNotEmpty()
     }
 
     private fun isScreenInteractive(): Boolean {
@@ -463,12 +480,25 @@ class MusicNotificationService : Service() {
         val selected = MusicNotificationRules.select(entries, selectedId) ?: return
         selectedId = selected.deviceId
         MusicNotificationRules.rememberPreferred(this, selected.deviceId)
-        showNotification(onLocalNetwork = true)
+        showNotification(onLocalNetwork = true, restrictedToSavedNetworks = NetworkMatcher.loadAllowed(this).isNotEmpty())
     }
 
-    private fun showNotification(onLocalNetwork: Boolean = isOnLocalNetwork(), forceForeground: Boolean = false) {
+    private fun showNotification(
+        onLocalNetwork: Boolean? = null,
+        restrictedToSavedNetworks: Boolean? = null,
+        forceForeground: Boolean = false,
+    ) {
+        val (effectiveOnLan, effectiveRestricted) = if (onLocalNetwork != null && restrictedToSavedNetworks != null) {
+            onLocalNetwork to restrictedToSavedNetworks
+        } else {
+            evaluateNetwork()
+        }
         val selected = MusicNotificationRules.select(entries, selectedId)
-        val content = MusicNotificationRules.content(selected, onLocalNetwork = onLocalNetwork)
+        val content = MusicNotificationRules.content(
+            selected,
+            onLocalNetwork = effectiveOnLan,
+            restrictedToSavedNetworks = effectiveRestricted,
+        )
         val promotedAllowed = Build.VERSION.SDK_INT >= 36 &&
             getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
         val state = PostedNotification(selected?.deviceId, content, promotedAllowed)
