@@ -341,6 +341,27 @@ deployed to all three development displays. Physical acceptance remains open.
   volume controls. Release metadata matches in `pyproject.toml` and
   `web-display-release`; the required full Python, UI and Android validation
   passed before publication.
+- 2026-12-16 radio/music stall fix: Pi 2 and Pi 3 were both looping
+  "Music playback interrupted (OSError: Audio playback stalled)" every
+  ~60-90 s (kiosk watchdog: no `time-pos` progress for 30 s). Root cause:
+  the 2026-12-04 normalization change (`dynaudnorm=f=3000:g=31`) decodes
+  below real time on the 32-bit Pis — measured with ffmpeg/mpv on Pi 3:
+  f=3000 ≈ 0.49x, f=1000 ≈ 0.50x, f=500 ≈ 0.94x, g=31 ≈ 0.93x at f=250,
+  while `f=250:g=15:m=1.25` runs 1.78x — so the audio output starves, mpv's
+  clock freezes at 0 and the watchdog restarts the player endlessly. The
+  station streams and network paths were healthy (streams reachable from
+  both Pis and the PC); the earlier offline WAV test passed because slow
+  processing still completes. Reverted the analysis window to `f=250` while
+  keeping the 1.25x gain cap: `MUSIC_NORMALIZATION_FILTER` is now
+  `dynaudnorm=f=250:g=15:p=0.9:m=1.25` (the launch-argument unit test was
+  updated; the full 499-test suite passed). Deployed with `--restart-kiosk`
+  to Pi 2 `192.168.0.249`, Pi 3 `192.168.0.251` and Zero 2 W
+  `192.168.0.246` (mDNS-resolved); deployed `music_player.py` hash
+  `3b82ff4268a869914dc043bc60f6d63a8bc26f9a573ce048d556b232e973fe24`
+  matches on Pi 2/Pi 3, no stall lines after the restarts, and live
+  `time-pos` advances in real time on both. Whether the reduced-gain short
+  window still avoids the reported fade/pump behavior needs listening
+  acceptance; `f>=500` is not viable on these Pis.
 
 ## Current Development Deployment
 
@@ -350,7 +371,7 @@ All three targets received the latest iteration with pinned SSH and
 | Target | Address | Notes |
 |--------|---------|-------|
 | Pi 2 | `192.168.0.249` | Development target |
-| Pi 3 | `192.168.0.247` | Development target |
+| Pi 3 | `192.168.0.251` | Development target |
 | Zero 2 W | `192.168.0.246` | Development target |
 
 Confirm addresses via mDNS before each deployment:
