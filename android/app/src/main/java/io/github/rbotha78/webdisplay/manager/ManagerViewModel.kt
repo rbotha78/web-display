@@ -64,6 +64,16 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val _preferredNotificationDevice = MutableStateFlow(MusicNotificationRules.configuredId(application))
+    val preferredNotificationDevice: StateFlow<String?> = _preferredNotificationDevice
+
+    fun setPreferredNotificationDevice(id: String?) {
+        val context = getApplication<Application>()
+        MusicNotificationRules.setConfiguredId(context, id)
+        _preferredNotificationDevice.value = id
+        if (_hasDevices.value) MusicNotificationService.refreshPreference(context)
+    }
+
     fun refreshCurrentNetwork() {
         val context = getApplication<Application>()
         _currentNetwork.value = NetworkMatcher.current(context)

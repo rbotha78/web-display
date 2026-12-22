@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,11 +81,13 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
     var managerMore by remember { mutableStateOf(false) }
     var musicSyncOpen by remember { mutableStateOf(false) }
     var notificationNetworksOpen by remember { mutableStateOf(false) }
+    var notificationDeviceOpen by remember { mutableStateOf(false) }
+    val preferredNotificationDevice by viewModel.preferredNotificationDevice.collectAsState()
     val musicSyncResults by viewModel.musicSyncResults.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val homeVisible = settings == null && addDevice == null &&
-        !confirmUpdateAll && updateResults == null && !musicSyncOpen && !notificationNetworksOpen && "update-all" !in busy
+        !confirmUpdateAll && updateResults == null && !musicSyncOpen && !notificationNetworksOpen && !notificationDeviceOpen && "update-all" !in busy
     DisposableEffect(homeVisible) {
         viewModel.homeVisible(homeVisible)
         onDispose { viewModel.homeVisible(false) }
@@ -177,6 +182,17 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
                                 },
                             )
                             DropdownMenuItem(
+                                text = {
+                                    val name = statuses.firstOrNull { it.id == preferredNotificationDevice }?.name
+                                    Text(
+                                        if (preferredNotificationDevice == null) "Notification device (automatic)"
+                                        else "Notification device (${name ?: "unavailable"})",
+                                    )
+                                },
+                                enabled = statuses.isNotEmpty(),
+                                onClick = { managerMore = false; notificationDeviceOpen = true },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Update all devices") },
                                 enabled = statuses.isNotEmpty() && "update-all" !in busy,
                                 onClick = { managerMore = false; confirmUpdateAll = true },
@@ -268,6 +284,45 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
             onConfirm = {
                 confirmUpdateAll = false
                 viewModel.updateAll { updateResults = it }
+            },
+        )
+    }
+    if (notificationDeviceOpen) {
+        AlertDialog(
+            onDismissRequest = { notificationDeviceOpen = false },
+            title = { Text("Music notification device") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "The preferred display is shown while its music is active; otherwise another active display is used. " +
+                            "Automatic keeps the last displayed device.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val choices = listOf<Pair<String?, String>>(null to "Automatic") +
+                        statuses.sortedBy { it.name.lowercase() }.map { it.id to it.name }
+                    choices.forEach { (id, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().selectable(
+                                selected = preferredNotificationDevice == id,
+                                role = Role.RadioButton,
+                                onClick = { viewModel.setPreferredNotificationDevice(id) },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = preferredNotificationDevice == id,
+                                onClick = null,
+                            )
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { notificationDeviceOpen = false }) { Text("Done") }
             },
         )
     }

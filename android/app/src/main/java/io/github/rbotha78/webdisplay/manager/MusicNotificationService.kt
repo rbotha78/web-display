@@ -59,6 +59,7 @@ data class MusicNotificationContent(
 
 object MusicNotificationRules {
     private const val PREFERRED_ID = "music_notification_device"
+    private const val CONFIGURED_ID = "music_notification_configured_device"
     private const val ENABLED = "music_notification_enabled"
     const val POLL_ACTIVE_MS = 10_000L
     const val POLL_IDLE_MS = 45_000L
@@ -75,6 +76,16 @@ object MusicNotificationRules {
     fun rememberPreferred(context: Context, id: String) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .edit().putString(PREFERRED_ID, id).apply()
+    }
+
+    fun configuredId(context: Context): String? =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString(CONFIGURED_ID, null)
+
+    fun setConfiguredId(context: Context, id: String?) {
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().apply {
+            if (id == null) remove(CONFIGURED_ID) else putString(CONFIGURED_ID, id)
+        }.apply()
     }
 
     fun isEnabled(context: Context): Boolean =
@@ -117,9 +128,14 @@ object MusicNotificationRules {
         }
     }
 
-    fun select(entries: List<MusicNotificationEntry>, preferredId: String?): MusicNotificationEntry? {
+    fun select(
+        entries: List<MusicNotificationEntry>,
+        preferredId: String?,
+        configuredId: String? = null,
+    ): MusicNotificationEntry? {
         val sorted = entries.sortedBy { it.deviceName.lowercase() }
-        return sorted.firstOrNull { it.deviceId == preferredId && isActive(it) }
+        return sorted.firstOrNull { it.deviceId == configuredId && isActive(it) }
+            ?: sorted.firstOrNull { it.deviceId == preferredId && isActive(it) }
             ?: sorted.firstOrNull(::isActive)
             ?: sorted.firstOrNull {
                 it.deviceId == preferredId && it.error == null && it.music != null
@@ -205,6 +221,7 @@ class MusicNotificationService : Service() {
         private const val ACTION_SKIP = "io.github.rbotha78.webdisplay.manager.MUSIC_SKIP"
         private const val ACTION_STOP = "io.github.rbotha78.webdisplay.manager.MUSIC_STOP"
         private const val ACTION_LIKE = "io.github.rbotha78.webdisplay.manager.MUSIC_LIKE"
+        private const val ACTION_REFRESH_PREFERENCE = "io.github.rbotha78.webdisplay.manager.MUSIC_REFRESH_PREFERENCE"
 
         fun start(context: Context) {
             if (!MusicNotificationRules.isEnabled(context) || !notificationsEnabled(context)) return
@@ -219,6 +236,12 @@ class MusicNotificationService : Service() {
         fun refreshNetworks(context: Context) {
             if (!MusicNotificationRules.isEnabled(context) || !notificationsEnabled(context)) return
             start(context)
+        }
+
+        fun refreshPreference(context: Context) {
+            if (!MusicNotificationRules.isEnabled(context) || !notificationsEnabled(context)) return
+            val intent = Intent(context, MusicNotificationService::class.java).setAction(ACTION_REFRESH_PREFERENCE)
+            ContextCompat.startForegroundService(context, intent)
         }
 
         fun notificationsEnabled(context: Context): Boolean {
@@ -277,6 +300,7 @@ class MusicNotificationService : Service() {
         if (intent?.action in setOf(ACTION_PLAY_PAUSE, ACTION_SKIP, ACTION_STOP, ACTION_LIKE)) {
             command(intent)
         } else {
+            if (intent?.action == ACTION_REFRESH_PREFERENCE) refreshSelected()
             wakePoll.trySend(Unit)
         }
         if (pollJob?.isActive != true) {
@@ -477,10 +501,11 @@ class MusicNotificationService : Service() {
 
     private fun refreshSelected() {
         if (entries.isEmpty()) return
-        val selected = MusicNotificationRules.select(entries, selectedId) ?: return
+        val configured = MusicNotificationRules.configuredId(this)
+        val selected = MusicNotificationRules.select(entries, selectedId, configured) ?: return
         selectedId = selected.deviceId
-        MusicNotificationRules.rememberPreferred(this, selected.deviceId)
-        showNotification(onLocalNetwork = true, restrictedToSavedNetworks = NetworkMatcher.loadAllowed(this).isNotEmpty())
+        if (configured == null) MusicNotificationRules.rememberPreferred(this, selected.deviceId)
+        showNotification()
     }
 
     private fun showNotification(
