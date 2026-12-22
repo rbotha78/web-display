@@ -78,11 +78,15 @@ function SettingsSections({ notify, fail, canManageKeys, page, playbackConfig }:
   const api = useDeviceApi();
   const [status, setStatus] = useState<Status | null>(null);
   const [network, setNetwork] = useState<NetworkStatus | null>(null);
+  const [networkFailed, setNetworkFailed] = useState(false);
   const [plexConfigured, setPlexConfigured] = useState(false);
   const refreshNetwork = useCallback(async () => {
     try {
       setNetwork(await api.network());
+      setNetworkFailed(false);
     } catch (error) {
+      setNetwork(null);
+      setNetworkFailed(true);
       fail(error);
     }
   }, [fail]);
@@ -97,9 +101,7 @@ function SettingsSections({ notify, fail, canManageKeys, page, playbackConfig }:
   return (
     <div className="settings-content">
       <section id="overview-settings" aria-label="Overview" hidden={page !== "overview"} className="grid">
-      <CollapsibleCard title="Status">
-        <StatusCard status={status} network={network} />
-      </CollapsibleCard>
+      <StatusCard status={status} network={network} networkFailed={networkFailed} />
       </section>
       <section id="display-settings" aria-label="Display and carousel" hidden={page !== "display"} className="grid">
       <CollapsibleCard title="Display">

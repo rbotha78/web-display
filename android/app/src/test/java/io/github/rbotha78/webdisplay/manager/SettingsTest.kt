@@ -22,6 +22,15 @@ class SettingsTest {
         change(SettingsRules.newScene(kind, id))
 
     @Test
+    fun networkOverviewDistinguishesLoadingErrorsAndConnectivity() {
+        val network = NetworkInfo(true, "eth0", "GB", false, false, "", emptyList())
+        assertEquals("Checking", networkOverview(Section()))
+        assertEquals("Unavailable", networkOverview(Section(error = "Failed")))
+        assertEquals("Online", networkOverview(Section(server = network)))
+        assertEquals("Offline", networkOverview(Section(server = network.copy(internetOnline = false))))
+    }
+
+    @Test
     fun playlistValidationMirrorsDeviceRules() {
         val web = scene("web") { it.copy(url = "https://example.com") }
         assertNull(SettingsRules.playlistProblem(Playlist(true, listOf(web))))

@@ -13,7 +13,6 @@ interface Props {
 }
 
 export function DeviceCard({ device, notify, refresh, readd, configure }: Props) {
-  const [expanded, setExpanded] = useState(false);
   const [available, setAvailable] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -111,15 +110,8 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
 
   return (
     <section className="card manager-device-card" aria-label={device.name}>
-      <h2
-        className={"manager-device-title" + (sync?.role === "leader" ? " manager-device-title-leader" : "")}
-        onClick={() => setExpanded(!expanded)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setExpanded(!expanded); }}
-        aria-expanded={expanded}
-      >
-        {device.name}{" "}
+      <div className="manager-device-title">
+        <h2>{device.name}</h2>
         <span className={"pill " + (device.online ? "ok" : "bad")}>
           {device.online ? "Online" : "Offline"}
         </span>
@@ -128,10 +120,7 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
             Leader
           </span>
         )}
-        <span className="manager-chevron" aria-hidden="true">
-          {expanded ? "▾" : "▸"}
-        </span>
-      </h2>
+      </div>
       {device.certificate_changed && (
         <p className="error">
           The certificate changed (for example after a rename or reflash).{" "}
@@ -157,7 +146,16 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
       {device.error && !device.certificate_changed && !device.key_rejected && (
         <p className="error">{device.error}</p>
       )}
-      {expanded && <>
+      {healthy && sync?.role === "follower" && (sync.error || sync.connected === false) && (
+        <p className="error">Music sync: {sync.error || "leader disconnected"}</p>
+      )}
+      {healthy && !device.firmware_outdated && <DevicePlayers deviceId={device.id} notify={notify} />}
+      <div className="actions">
+        {healthy && <button type="button" className="primary" disabled={busy} onClick={configure}>Configure device</button>}
+        <button type="button" onClick={() => setPreview(true)}>Preview display</button>
+        <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>More actions</button>
+      </div>
+      {more && <>
       <p className="muted">
         {device.addresses && device.addresses.length > 1
           ? device.addresses.join(", ")
@@ -166,16 +164,6 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
         {device.hostname ? " · " + device.hostname : ""}
       </p>
       <p className="muted manager-sync-line" title={syncLine}>{syncLine}</p>
-      {sync?.role === "leader" && (
-        <p className="manager-leader-badge">Leader · {sync.members?.length ?? 0} followers</p>
-      )}
-      {healthy && <DevicePlayers deviceId={device.id} notify={notify} />}
-      <div className="actions">
-        {healthy && <button type="button" disabled={busy} onClick={configure}>Configure device</button>}
-        <button type="button" onClick={() => setPreview(true)}>Preview display</button>
-        <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>More actions</button>
-      </div>
-      {more && <>
       {healthy && (
         <dl>
           <dt>Version</dt>
@@ -228,7 +216,6 @@ export function DeviceCard({ device, notify, refresh, readd, configure }: Props)
           Remove
         </button>
       </div>
-      </>}
       </>}
       {preview && <RemotePreview deviceId={device.id} deviceName={device.name} close={closePreview} />}
     </section>

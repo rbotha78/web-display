@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,9 +72,7 @@ fun SettingsScreen(state: SettingsState, editor: SettingsSession, viewModel: Man
     ) {
         item { Header(state, dirty, working, editor, ask, leave, navigate) }
         when (state.tab) {
-        SettingsTab.OVERVIEW -> item {
-            Hint("Choose a category to manage this display. Each section saves separately.")
-        }
+        SettingsTab.OVERVIEW -> item { Overview(state) }
         SettingsTab.DISPLAY -> {
             item { DisplaySection(state, editor, working) }
             item { CarouselEditor(state, editor, working, ask) }
@@ -123,17 +124,23 @@ private fun Header(
     navigate: (() -> Unit) -> Unit,
 ) {
     val identity = state.identity
+    var details by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = leave) { Text("‹ Back") }
             Column(Modifier.weight(1f)) {
                 Text("Configure ${identity.name}", style = MaterialTheme.typography.titleLarge)
-                Text("${identity.host}:${identity.port}" + (identity.hostname?.let { " · $it" } ?: "") +
-                    (identity.version?.let { " · firmware $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
             }
         }
-        identity.fingerprint?.let {
-            Text("Pinned certificate SHA-256: $it", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        TextButton(onClick = { details = !details }) {
+            Text(if (details) "Hide device details" else "Device details")
+        }
+        if (details) {
+            Text("${identity.host}:${identity.port}" + (identity.hostname?.let { " · $it" } ?: "") +
+                (identity.version?.let { " · firmware $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+            identity.fingerprint?.let {
+                Text("Pinned certificate SHA-256: $it", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            }
         }
         state.working?.let { label ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,29 +148,55 @@ private fun Header(
                 Text("$label…", Modifier.padding(start = 8.dp))
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Settings", style = MaterialTheme.typography.labelLarge)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             SettingsTab.entries.forEach { tab ->
                 TabButton(tab.label, state.tab == tab) {
                     if (state.tab != tab) navigate { editor.setTab(tab) }
                 }
             }
-            TextButton(onClick = {
-                val labels = dirty.map { it.label } + if (state.smartPlaylist?.dirty() == true) listOf("Smart playlist") else emptyList()
-                if (labels.isEmpty()) { editor.discardSmartPlaylist(); editor.reload() }
-                else ask(Confirmation("Reload all settings?",
-                    "Reloading replaces unsaved changes in ${labels.joinToString()} with the device's current settings.",
-                    "Discard and reload") { editor.discardSmartPlaylist(); editor.reload() })
-            }, enabled = !working) { Text("Reload all") }
-            TextButton(onClick = leave) { Text("Close") }
         }
+        TextButton(onClick = {
+            val labels = dirty.map { it.label } + if (state.smartPlaylist?.dirty() == true) listOf("Smart playlist") else emptyList()
+            if (labels.isEmpty()) { editor.discardSmartPlaylist(); editor.reload() }
+            else ask(Confirmation("Reload all settings?",
+                "Reloading replaces unsaved changes in ${labels.joinToString()} with the device's current settings.",
+                "Discard and reload") { editor.discardSmartPlaylist(); editor.reload() })
+        }, enabled = !working) { Text("Reload all") }
         val labels = dirty.map { it.label } + if (state.smartPlaylist?.dirty() == true) listOf("Smart playlist") else emptyList()
         if (labels.isNotEmpty()) Hint("Unsaved: ${labels.joinToString()}. Each section saves separately.")
     }
 }
 
 @Composable
+private fun Overview(state: SettingsState) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Status", style = MaterialTheme.typography.titleMedium)
+            Text("Device: ${state.status.server?.hostname ?: state.identity.name}")
+            val network = state.network
+            Text("Internet: ${networkOverview(network)}")
+            network.error?.let { ErrorText(it) }
+        }
+    }
+}
+
+internal fun networkOverview(network: Section<NetworkInfo, WifiDraft>): String = when {
+    network.server?.internetOnline == true -> "Online"
+    network.server?.internetOnline == false -> "Offline"
+    network.error != null -> "Unavailable"
+    else -> "Checking"
+}
+
+@Composable
 private fun TabButton(text: String, selected: Boolean, onClick: () -> Unit) {
-    if (selected) Button(onClick = onClick) { Text(text) } else OutlinedButton(onClick = onClick) { Text(text) }
+    val modifier = Modifier.semantics { this.selected = selected }
+    if (selected) Button(onClick = onClick, modifier = modifier) { Text(text) }
+    else OutlinedButton(onClick = onClick, modifier = modifier) { Text(text) }
 }
 
 @Composable

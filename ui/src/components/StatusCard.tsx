@@ -8,9 +8,11 @@ function Pill({ ok, children }: { ok: boolean | null; children: string }) {
 export function StatusCard({
   status,
   network,
+  networkFailed = false,
 }: {
   status: Status | null;
   network: NetworkStatus | null;
+  networkFailed?: boolean;
 }) {
   const online = network ? network.internet.online : null;
   const site = network ? network.website.reachable : null;
@@ -29,7 +31,7 @@ export function StatusCard({
               ? online
                 ? `Online (${network.internet.reachable_endpoints}/${network.internet.total_endpoints})`
                 : "Offline"
-              : "Checking"}
+              : networkFailed ? "Unavailable" : "Checking"}
           </Pill>
         </dd>
         <dt>Website</dt>
@@ -39,7 +41,7 @@ export function StatusCard({
               ? network.website.host
                 ? `${network.website.host} ${site ? "reachable" : "unreachable"}`
                 : "No URL set"
-              : "Checking"}
+              : networkFailed ? "Unavailable" : "Checking"}
           </Pill>
         </dd>
         <dt>Default route</dt>

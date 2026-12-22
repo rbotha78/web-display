@@ -1,6 +1,6 @@
 # Copilot Session Handoff
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-22.
 
 ## Start Here
 
@@ -11,6 +11,55 @@ for approved scope. `README.md` documents user-facing operation. Do not depend
 on session-local todos or artifacts to resume work. Distinguish tests, live API
 checks, physical-display observations and endurance acceptance; historical
 findings below are not current vitals or deployment instructions.
+
+## Current Iteration: Cohesive Management UI (2026-12-22)
+
+- Pre-push checks: the full Python suite passed (499 tests), Python compile and
+  shell syntax checks passed, and `cd ui && npm run typecheck && npm test &&
+  npm run build` passed (16 files, 128 tests) under Node 22.22.1. Android
+  unit tests, lint and APK build passed again using the ParallelGC command
+  below. A request to repeat web checks under CI's Node 24 was denied; CI
+  Node 24 results are not locally verified.
+- Android follow-up: the settings category row now wraps instead of hiding
+  Audio & music and other categories off-screen horizontally. Reload remains
+  separate; selected categories expose selection semantics. The music editor
+  remains under Audio & music → Background music.
+- Android validation passed with `ANDROID_HOME=$HOME/Android/Sdk ./gradlew
+  --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2g -XX:+UseParallelGC
+  -Dfile.encoding=UTF-8' testDebugUnitTest lintDebug assembleDebug`. An initial
+  run's JVM crashed in G1 GC; the retry passed. APK SHA-256
+  `199206ccac8b4838a2df9f4afaf10a807582ae5dce0df04273b20f7464607df2`.
+  The updated APK has not been installed or visually checked on a device.
+- Re-deployed the unchanged device package to the Pi 2 and Pi 3 development
+  targets without kiosk restart. All four core services were active, `/health`
+  returned OK/version `0.5.32`, and each deployed device HTML hash matched the
+  local build. The pushes cleared signed-update state. The Zero 2 W was not
+  discovered by mDNS.
+- Device web, PC and Android management use a more consistent restrained
+  palette and hierarchy. Manager home cards show available music and carousel
+  controls without expansion; connection details and maintenance actions remain
+  under More actions. Trust and music-sync errors remain visible. Configuration
+  overview status is immediately visible; Android moves pinned certificate and
+  connection details behind Device details, uses a wrapping category menu,
+  and removes duplicate navigation and generic discovery text.
+- Shared settings retain existing draft guards, transport gating and recovery
+  operations. Web management styles are scoped so scene rendering is unchanged.
+  `tools/push-to-device.sh` invokes remote sudo with `-A`.
+- Validation: `cd ui && npm run typecheck && npm test -- --maxWorkers=2 &&
+  npm run build` passed (16 files, 128 tests; existing React act warnings).
+  Both static bundles were rebuilt. `cd android && ANDROID_HOME=$HOME/Android/Sdk
+  ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug` passed;
+  APK SHA-256 `35beb12e55e7b83f3c80adbe87a7d4de46954006e50d02572086a7598f8d283f`.
+  Fixture-based web manager inspection at 1280px light and 390px dark showed
+  no page-level horizontal overflow. This is not a complete accessibility,
+  Android touch/theme, or physical display acceptance.
+- On 2026-12-22, after the user's retry request, deployed the final device
+  bundle with kiosk restart to Pi 2 and Pi 3. All four core services reported
+  active, `/health` returned OK/version `0.5.32`, and the deployed HTML, JS
+  and CSS hashes matched the local build on both. Development pushes cleared
+  installed signed-update state. Zero 2 W was not discovered by mDNS and was
+  not deployed. The PC bundle is local; the Android APK was not installed. No
+  release was published.
 
 ## Current Release
 

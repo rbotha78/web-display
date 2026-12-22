@@ -42,7 +42,6 @@ function DeviceSettingsContent({ device, notify, close }: {
     <header className="topbar">
       <div>
         <h2>{device.name}: configuration</h2>
-        <p className="muted">Changes are saved on this display, not in the manager.</p>
       </div>
       <button type="button" onClick={() => navigation?.navigate(close)}>Back to devices</button>
     </header>

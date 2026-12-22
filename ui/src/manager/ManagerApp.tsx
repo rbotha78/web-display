@@ -133,7 +133,7 @@ export function ManagerApp() {
       {configuring ? <DeviceSettings key={configuring.id} device={configuring} notify={notify}
         close={closeSettings} /> : <>
         <div className="manager-overview">
-          <div><h2>Your displays</h2><p className="muted">Monitor and control your enrolled displays.</p></div>
+          <h2>Your displays</h2>
           {devices && <p className="manager-count">{devices.filter((device) => device.online).length} online
             <span className="muted"> / {devices.length} total</span></p>}
         </div>

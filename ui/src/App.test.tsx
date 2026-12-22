@@ -239,6 +239,15 @@ function dashboardRoutes(extra: Record<string, Handler>): Record<string, Handler
   };
 }
 
+test("shows unavailable rather than checking when network status fails", async () => {
+  mockFetch(dashboardRoutes({
+    "GET /api/network": () => ({ status: 503, body: { error: "Network status unavailable" } }),
+  }));
+  render(<App />);
+  expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
+  expect(screen.getByText("Network status unavailable")).toBeTruthy();
+});
+
 test("category navigation preserves drafts until the user explicitly discards them", async () => {
   const calls = mockFetch(dashboardRoutes({}));
   render(<App />);

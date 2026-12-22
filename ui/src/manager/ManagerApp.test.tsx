@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ManagerApp } from "./ManagerApp";
 
@@ -27,13 +27,18 @@ function stub(devices: object[]) {
 }
 
 async function expandDeviceCard(deviceName: string) {
-  const title = await screen.findByRole("button", { name: new RegExp("^" + deviceName) });
-  if (title.getAttribute("aria-expanded") === "false") {
-    await act(() => {
-      fireEvent.click(title);
-    });
-  }
+  await screen.findByRole("heading", { name: deviceName });
 }
+
+test("shows primary actions without expanding the device card and keeps diagnostics secondary", async () => {
+  stub([{ id: "aabbccddeeff", name: "Lobby", host: "10.0.0.5", port: 8443, online: true }]);
+  render(<ManagerApp />);
+  expect(await screen.findByRole("button", { name: "Configure device" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Preview display" })).toBeTruthy();
+  expect(screen.queryByText("10.0.0.5:8443")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  expect(screen.getByText(/10\.0\.0\.5/)).toBeTruthy();
+});
 
 test("lists devices and sends the token", async () => {
   window.location.hash = "#token=abc";
@@ -275,8 +280,11 @@ test("lists sync groups and follower errors and posts leave and dissolve operati
   vi.spyOn(window, "confirm").mockReturnValue(true);
   render(<ManagerApp />);
   await expandDeviceCard("Kitchen");
+  expect(screen.getByText("Music sync: Different Plex server")).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("region", { name: "Kitchen" })).getByText("More actions"));
   expect(await screen.findByText("Music sync: leading (1 followers)")).toBeTruthy();
   await expandDeviceCard("Lounge");
+  fireEvent.click(within(screen.getByRole("region", { name: "Lounge" })).getByText("More actions"));
   expect(screen.getByText("Music sync: following Kitchen — Different Plex server")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Music sync groups" }));
   expect(screen.getByText("Leader: Kitchen")).toBeTruthy();
@@ -316,9 +324,11 @@ test("reserves the compact sync line across refresh states and lists offline las
   syncStub(devices);
   render(<ManagerApp />);
   await expandDeviceCard("Kitchen");
+  fireEvent.click(within(screen.getByRole("region", { name: "Kitchen" })).getByText("More actions"));
   const unsupported = await screen.findByText("Music sync: unsupported (update firmware)");
   expect(unsupported.classList.contains("manager-sync-line")).toBe(true);
   await expandDeviceCard("Lounge");
+  fireEvent.click(within(screen.getByRole("region", { name: "Lounge" })).getByText("More actions"));
   expect(screen.getByText("Music sync: unavailable (offline)").classList.contains("manager-sync-line")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Music sync groups" }));
   expect(screen.getByText("Leader: Study")).toBeTruthy();

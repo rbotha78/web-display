@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { sleepDays } from "../api";
 import { settingsApi } from "./api";
@@ -7,12 +7,7 @@ import { ManagerApp } from "./ManagerApp";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 async function expandDeviceCard(deviceName: string) {
-  const title = await screen.findByRole("button", { name: new RegExp("^" + deviceName) });
-  if (title.getAttribute("aria-expanded") === "false") {
-    await act(() => {
-      fireEvent.click(title);
-    });
-  }
+  await screen.findByRole("heading", { name: deviceName });
 }
 
 function routes(pendingConfig = false) {

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -50,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -100,14 +100,19 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
         }
     }
 
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) {
+        darkColorScheme(primary = Color(0xFF9CCAFF), onPrimary = Color(0xFF00325B),
+            surface = Color(0xFF1A2129), background = Color(0xFF0F1419))
+    } else {
+        lightColorScheme(primary = Color(0xFF005FAF), onPrimary = Color.White,
+            surface = Color.White, background = Color(0xFFF3F6F9))
+    }) {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
                             Text("Web Display Manager")
-                            Text("Android · $managerVersion", style = MaterialTheme.typography.labelMedium)
                         }
                     },
                 )
@@ -196,6 +201,11 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
                                 text = { Text("Update all devices") },
                                 enabled = statuses.isNotEmpty() && "update-all" !in busy,
                                 onClick = { managerMore = false; confirmUpdateAll = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Manager version: $managerVersion") },
+                                enabled = false,
+                                onClick = {},
                             )
                         }
                     }
@@ -424,7 +434,6 @@ private fun FoundDevices(items: List<FoundDevice>, onAdd: (FoundDevice) -> Unit)
                     OutlinedButton(onClick = { onAdd(item) }) { Text("Add") }
                 }
             }
-            Text("Devices are discovered on the local Wi-Fi network; there is no PC or cloud service.")
         }
     }
 }
@@ -449,7 +458,6 @@ private fun DeviceCard(
     onReenroll: () -> Unit,
 ) {
     val context = LocalContext.current
-    var expanded by remember(status.id) { mutableStateOf(false) }
     var more by remember(status.id) { mutableStateOf(false) }
     var available by remember(status.id) { mutableStateOf<String?>(null) }
     var confirmReboot by remember { mutableStateOf(false) }
@@ -470,7 +478,7 @@ private fun DeviceCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.clickable { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     status.name,
@@ -483,7 +491,6 @@ private fun DeviceCard(
                 if (status.musicSync?.role == SyncRole.LEADER) {
                     LeaderPill(status.musicSync.members?.size ?: 0)
                 }
-                Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(start = 8.dp))
             }
             if (status.certificateChanged) {
                 Text("The device certificate changed. Confirm its new fingerprint before trusting it again.",
@@ -501,19 +508,11 @@ private fun DeviceCard(
             if (status.error != null && !status.certificateChanged && !status.keyRejected) {
                 Text(status.error, color = MaterialTheme.colorScheme.error)
             }
-            if (expanded) {
-                Text(
-                    (status.addresses.takeIf { it.size > 1 }?.joinToString(", ") ?: status.host) +
-                        ":${status.port}" + (status.hostname?.let { " · $it" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    MusicSyncRules.summary(status.musicSync),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1, minLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (healthy && status.musicSync.role == SyncRole.FOLLOWER) {
+                MusicSyncRules.followerError(status.musicSync)?.let {
+                    Text("Music sync: $it", color = MaterialTheme.colorScheme.error)
+                }
+            }
                 if (healthy && !status.firmwareOutdated) {
                     PlayerControls(
                         player = player ?: PlayerState(),
@@ -531,7 +530,15 @@ private fun DeviceCard(
                         onClick = { viewModel.openRemoteView(status.id, status.name) },
                         enabled = !status.certificateChanged && !status.keyRejected,
                     ) { Text("Remote view") }
-                    TextButton(onClick = { more = !more }) { Text(if (more) "Less" else "More") }
+                    TextButton(onClick = { more = !more }) { Text(if (more) "Hide details" else "More actions") }
+                }
+                if (more) {
+                    Text(
+                        (status.addresses.takeIf { it.size > 1 }?.joinToString(", ") ?: status.host) +
+                            ":${status.port}" + (status.hostname?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(MusicSyncRules.summary(status.musicSync), style = MaterialTheme.typography.bodySmall)
                 }
                 if (more && healthy) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -583,7 +590,6 @@ private fun DeviceCard(
                     Text("Automatic admin login opens your browser. The browser independently verifies TLS; do not bypass certificate warnings unless you have checked the device identity.",
                         style = MaterialTheme.typography.bodySmall)
                 }
-            }
         }
     }
 

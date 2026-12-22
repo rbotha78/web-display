@@ -34,7 +34,7 @@ done <"${manifest}"
 scp "${ssh_options[@]}" -q "${sources[@]}" "${files}/debug-keys-action" \
 	"${files}/web-display-debug-sudoers" "${target}:${stage}/"
 
-ssh "${ssh_options[@]}" "${target}" "sudo sh -eu" <<EOF
+ssh "${ssh_options[@]}" "${target}" "sudo -A sh -eu" <<EOF
 rm -rf /usr/lib/python3/dist-packages/webdisplay
 cp -a ${stage}/webdisplay /usr/lib/python3/dist-packages/webdisplay
 ${sudoers}${install_commands}# The development SSH-key helper belongs only on devices that still have debug access enabled.

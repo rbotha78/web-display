@@ -105,7 +105,9 @@ PYTHONPATH=src python3 -m webdisplay_manager
 
 Manages multiple displays from one page. Discovers devices via mDNS, enrolls
 with TLS fingerprint pinning, and provides inline controls for music, carousel,
-and remote view. The device configuration view exposes separate Plex connection
+and remote view. Available music and carousel controls are shown on each online
+display card; diagnostics and maintenance are under **More actions**. The device
+configuration view exposes separate Plex connection
 and background music settings, including Plex sources, internet radio and
 weekly music schedules. Expanded settings sections use the full configuration
 width on both the display's own screen and in the PC manager.
@@ -114,7 +116,10 @@ width on both the display's own screen and in the PC manager.
 
 Build and sideload the debug APK from `android/`. The native Jetpack Compose
 manager provides enrolled-display management, configuration, remote view and
-music/carousel controls. On Android 13 and newer, it requests notification
+music/carousel controls on the home cards. Device settings show a concise status
+overview; connection and certificate details remain available under **Device
+details**. Settings categories wrap onto multiple rows; select **Audio & music**
+to configure background music. On Android 13 and newer, it requests notification
 permission. The persistent music notification can be toggled from the app's
 **More** menu; when enabled, it follows the preferred active music player over
 the same certificate-pinned manager connection used in the app. **More →

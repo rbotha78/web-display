@@ -1,5 +1,21 @@
 # Raspberry Pi Web Display
 
+## Management UI Redesign (Approved 2026-12-22)
+
+- Use a cohesive, restrained management style across device web, PC and Android;
+  leave display scenes and the CYD interface unchanged.
+- Show available music and carousel controls on manager home cards; keep
+  diagnostics and maintenance secondary, but retain recovery actions and
+  meaningful warnings. Simplify redundant explanatory text and settings chrome.
+- Show useful status immediately in configuration, preserve per-section saves,
+  draft guards and all existing security and playback-support checks.
+- Android settings categories wrap onto visible rows rather than requiring an
+  undisclosed horizontal swipe.
+- Implementation and automated validation are complete. The final device bundle
+  was deployed and verified on Pi 2 and Pi 3; Zero 2 W was not discovered.
+  Physical Android and broader responsive/accessibility acceptance remain open;
+  see `HANDOFF.md`.
+
 ## Management UI Modernization (Approved 2026-12-07)
 
 - Group device, PC manager and Android settings into Overview, Display &
