@@ -36,6 +36,21 @@ class MusicNotificationTest {
     }
 
     @Test
+    fun configuredDeviceOverridesOnlyWhenActive() {
+        val entries = listOf(
+            MusicNotificationEntry("a", "Alpha", music()),
+            MusicNotificationEntry("b", "Beta", music()),
+            MusicNotificationEntry("c", "Charlie", music(enabled = false, state = "stopped", title = "")),
+        )
+        assertEquals("b", MusicNotificationRules.select(entries, "b", "c")!!.deviceId)
+        assertEquals("a", MusicNotificationRules.select(entries, "b", "a")!!.deviceId)
+        assertEquals("b", MusicNotificationRules.select(entries, "b", "missing")!!.deviceId)
+        assertEquals("b", MusicNotificationRules.select(entries, "b", null)!!.deviceId)
+        val offline = entries.map { if (it.deviceId == "a") it.copy(error = "Offline") else it }
+        assertEquals("b", MusicNotificationRules.select(offline, "b", "a")!!.deviceId)
+    }
+
+    @Test
     fun unavailablePlayersRemainSelectableWithoutOfferingControls() {
         val entries = listOf(
             MusicNotificationEntry("one", "One", music = music(enabled = false), error = "Offline"),

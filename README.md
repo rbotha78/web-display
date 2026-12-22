@@ -117,7 +117,11 @@ manager provides enrolled-display management, configuration, remote view and
 music/carousel controls. On Android 13 and newer, it requests notification
 permission. The persistent music notification can be toggled from the app's
 **More** menu; when enabled, it follows the preferred active music player over
-the same certificate-pinned manager connection used in the app, using adaptive
+the same certificate-pinned manager connection used in the app. **More →
+Notification device** selects a preferred display while its music is active;
+otherwise the current active display is retained where possible. Automatic
+follows the last displayed device. Changes use cached status immediately and
+refresh it in the background. The service uses adaptive
 polling (faster while active with the screen on, slower when idle, screen-off
 or unreachable, and paused off Wi-Fi/Ethernet/VPN until an eligible network
 returns). From **More → Notification networks**, you can optionally save one or

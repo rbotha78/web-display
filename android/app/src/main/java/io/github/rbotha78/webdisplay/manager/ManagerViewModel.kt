@@ -71,7 +71,7 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
         val context = getApplication<Application>()
         MusicNotificationRules.setConfiguredId(context, id)
         _preferredNotificationDevice.value = id
-        if (_hasDevices.value) MusicNotificationService.refreshNetworks(context)
+        if (_hasDevices.value) MusicNotificationService.refreshPreference(context)
     }
 
     fun refreshCurrentNetwork() {

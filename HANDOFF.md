@@ -140,6 +140,14 @@ development displays. Physical Android/UI interaction acceptance remains open.
 **Status:** Implemented and locally validated. No physical Android interaction
 or battery/endurance acceptance has been performed.
 
+**Notification-device review follow-up (2026-12-22):** The Android chooser
+uses labeled selectable radio rows, applies a changed preference to cached
+statuses immediately, and retains the current active fallback when the
+configured display is inactive. The Android Gradle test/lint/APK command could
+not run locally because the Android Gradle plugin was unavailable and
+`dl.google.com` did not resolve; hosted Android CI must verify the changes.
+No APK was deployed and TalkBack/device acceptance remains open.
+
 **Changes made:**
 - Added `MusicNotificationService`, a permission-gated Android foreground service
   that polls enrolled, certificate-pinned displays through the existing device
