@@ -78,11 +78,13 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
     var managerMore by remember { mutableStateOf(false) }
     var musicSyncOpen by remember { mutableStateOf(false) }
     var notificationNetworksOpen by remember { mutableStateOf(false) }
+    var notificationDeviceOpen by remember { mutableStateOf(false) }
+    val preferredNotificationDevice by viewModel.preferredNotificationDevice.collectAsState()
     val musicSyncResults by viewModel.musicSyncResults.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val homeVisible = settings == null && addDevice == null &&
-        !confirmUpdateAll && updateResults == null && !musicSyncOpen && !notificationNetworksOpen && "update-all" !in busy
+        !confirmUpdateAll && updateResults == null && !musicSyncOpen && !notificationNetworksOpen && !notificationDeviceOpen && "update-all" !in busy
     DisposableEffect(homeVisible) {
         viewModel.homeVisible(homeVisible)
         onDispose { viewModel.homeVisible(false) }
@@ -177,6 +179,17 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
                                 },
                             )
                             DropdownMenuItem(
+                                text = {
+                                    val name = statuses.firstOrNull { it.id == preferredNotificationDevice }?.name
+                                    Text(
+                                        if (preferredNotificationDevice == null) "Notification device (automatic)"
+                                        else "Notification device (${name ?: "unavailable"})",
+                                    )
+                                },
+                                enabled = statuses.isNotEmpty(),
+                                onClick = { managerMore = false; notificationDeviceOpen = true },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Update all devices") },
                                 enabled = statuses.isNotEmpty() && "update-all" !in busy,
                                 onClick = { managerMore = false; confirmUpdateAll = true },
@@ -268,6 +281,41 @@ fun ManagerScreen(viewModel: ManagerViewModel) {
             onConfirm = {
                 confirmUpdateAll = false
                 viewModel.updateAll { updateResults = it }
+            },
+        )
+    }
+    if (notificationDeviceOpen) {
+        AlertDialog(
+            onDismissRequest = { notificationDeviceOpen = false },
+            title = { Text("Music notification device") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "The preferred display is shown while its music is active; otherwise another active display is used. " +
+                            "Automatic keeps the last displayed device.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val choices = listOf<Pair<String?, String>>(null to "Automatic") +
+                        statuses.sortedBy { it.name.lowercase() }.map { it.id to it.name }
+                    choices.forEach { (id, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = preferredNotificationDevice == id,
+                                onClick = { viewModel.setPreferredNotificationDevice(id) },
+                            )
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { notificationDeviceOpen = false }) { Text("Done") }
             },
         )
     }

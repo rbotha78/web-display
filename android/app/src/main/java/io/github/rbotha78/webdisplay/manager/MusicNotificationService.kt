@@ -59,6 +59,7 @@ data class MusicNotificationContent(
 
 object MusicNotificationRules {
     private const val PREFERRED_ID = "music_notification_device"
+    private const val CONFIGURED_ID = "music_notification_configured_device"
     private const val ENABLED = "music_notification_enabled"
     const val POLL_ACTIVE_MS = 10_000L
     const val POLL_IDLE_MS = 45_000L
@@ -75,6 +76,16 @@ object MusicNotificationRules {
     fun rememberPreferred(context: Context, id: String) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .edit().putString(PREFERRED_ID, id).apply()
+    }
+
+    fun configuredId(context: Context): String? =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString(CONFIGURED_ID, null)
+
+    fun setConfiguredId(context: Context, id: String?) {
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().apply {
+            if (id == null) remove(CONFIGURED_ID) else putString(CONFIGURED_ID, id)
+        }.apply()
     }
 
     fun isEnabled(context: Context): Boolean =
@@ -477,9 +488,10 @@ class MusicNotificationService : Service() {
 
     private fun refreshSelected() {
         if (entries.isEmpty()) return
-        val selected = MusicNotificationRules.select(entries, selectedId) ?: return
+        val configured = MusicNotificationRules.configuredId(this)
+        val selected = MusicNotificationRules.select(entries, configured ?: selectedId) ?: return
         selectedId = selected.deviceId
-        MusicNotificationRules.rememberPreferred(this, selected.deviceId)
+        if (configured == null) MusicNotificationRules.rememberPreferred(this, selected.deviceId)
         showNotification(onLocalNetwork = true, restrictedToSavedNetworks = NetworkMatcher.loadAllowed(this).isNotEmpty())
     }
 
